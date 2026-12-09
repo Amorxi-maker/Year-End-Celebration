@@ -750,7 +750,8 @@
             { title: "😄 分享今年让你开心的小瞬间", desc: "今年有什么小事现在想起来还会嘴角上扬？" },
             { title: "🚀 明年最想尝试的一件新鲜事", desc: "2027年你想去哪座城市、吃什么美食、或者打卡什么新爱好？" },
             { title: "🎵 给今晚的聚餐配一首歌", desc: "你脑海里最应景今晚烤肉与欢聚氛围的一首歌是什么？" },
-            { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" }
+            { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" } ,
+            { title: "🎵 说出你期待的团建活动", desc: "说出你最期待的下一次团队团建活动。" }
         ];
 
         const STORAGE_KEY = 'YEAR_END_APP_STATE_V4';
@@ -795,7 +796,8 @@
             { title: "一起举起盲盒或礼物，拍张合照！", desc: "所有人把刚刚抽到的盲盒或礼物摆在胸前，露出最灿烂的笑容！" },
             { title: "Cheers 欢呼时刻", desc: "大家举起手中的饮料或盲盒，面向镜头做出热烈庆祝动作！" },
             { title: "Surprise Moment 拆盒惊喜", desc: "所有人一起做出拆盲盒时惊喜张大嘴巴的搞怪表情！" },
-            { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" }
+            { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" } ,
+            { title: "大团圆合照", desc: "自由摆出最舒服自信的姿势，定格今晚最好的时光！" }
         ];
 
         /* 背景音乐控制 (Web Audio BGM) */
@@ -1306,7 +1308,7 @@
         function switchRole(role, bypassAuth = false) {
             if (role === 'host' && !bypassAuth && !isHostAuthorized) {
                 // 如果是从个人端尝试切到主持人，要求输入保护口令
-                const pwd = prompt("🔐 请输入主持人专属管理口令 (默认: 2026):");
+                const pwd = prompt("🔐 请输入主持人专属管理口令");
                 if (pwd !== HOST_SECRET_PASSWORD) {
                     alert("口令错误，无法进入主持人总控台！");
                     return;

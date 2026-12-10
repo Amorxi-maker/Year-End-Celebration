@@ -927,33 +927,93 @@
         let isBgmPlaying = false;
         let jingleBellsTimer = null;
 
+        // 音乐开关与播放控制（强制唤醒底层声卡）
+        let isBgmPlaying = false;
+        let bgmAudioCtx = null;
+        let jingleBellsTimer = null;
+
+        function getUnlockedAudioContext() {
+            if (!bgmAudioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                bgmAudioCtx = new AudioCtx();
+            }
+            if (bgmAudioCtx.state === 'suspended') {
+                bgmAudioCtx.resume();
+            }
+            return bgmAudioCtx;
+        }
+
         function toggleBGM() {
             const btn = document.getElementById('bgmToggleBtn');
-            const audio = document.getElementById('bgmAudio');
 
             if (!isBgmPlaying) {
-                // 点击开启音乐
-                isBgmPlaying = true;
-                if (btn) btn.innerText = '🎵 音乐: 开';
-
-                // 先尝试播放音频文件
-                if (audio) {
-                    audio.volume = 0.35;
-                    audio.play().catch(err => {
-                        console.warn("外部音频文件加载失败，启动内置清脆圣诞伴奏:", err);
-                        playBuiltinJingleBells(); // 外链失败时，自动用手机内置铃铛发声
-                    });
-                } else {
-                    playBuiltinJingleBells();
-                }
+                // 1. 强制激活并唤醒浏览器音频核心（解决手机微信/Safari静音核心）
+                const ctx = getUnlockedAudioContext();
+                ctx.resume().then(() => {
+                    isBgmPlaying = true;
+                    if (btn) btn.innerText = '🎵 音乐: 开';
+                    startJingleBellsMusic(ctx);
+                }).catch(err => {
+                    // 兼容旧机型
+                    isBgmPlaying = true;
+                    if (btn) btn.innerText = '🎵 音乐: 开';
+                    startJingleBellsMusic(ctx);
+                });
             } else {
-                // 点击关闭音乐
                 isBgmPlaying = false;
                 if (btn) btn.innerText = '🎵 音乐: 关';
-                if (audio) audio.pause();
-                stopBuiltinJingleBells();
+                stopJingleBellsMusic();
             }
         }
+
+        // 纯原生轻快圣诞音乐音序器（0外链依赖、绝对发声）
+        function startJingleBellsMusic(ctx) {
+            stopJingleBellsMusic();
+            // Jingle Bells 经典轻快主旋律频率
+            const melody = [
+                659.25, 659.25, 659.25, 0,
+                659.25, 659.25, 659.25, 0,
+                659.25, 783.99, 523.25, 587.33, 659.25, 0, 0, 0,
+                698.46, 698.46, 698.46, 698.46,
+                698.46, 659.25, 659.25, 659.25,
+                659.25, 587.33, 587.33, 659.25, 587.33, 0, 783.99, 0
+            ];
+            let step = 0;
+
+            jingleBellsTimer = setInterval(() => {
+                if (!isBgmPlaying) return;
+                const freq = melody[step % melody.length];
+                step++;
+                if (freq <= 0) return;
+
+                try {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    
+                    // 模拟清脆八音盒/小铃铛音色
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+
+                    // 快速衰减弹力音效
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.24);
+                } catch(e) {}
+            }, 220); // 轻快活泼的节拍速度
+        }
+
+        function stopJingleBellsMusic() {
+            if (jingleBellsTimer) {
+                clearInterval(jingleBellsTimer);
+                jingleBellsTimer = null;
+            }
+        }
+
 
         // 内置原生轻快圣诞铃铛音乐引擎（免下载、零外链、必响）
         function playBuiltinJingleBells() {

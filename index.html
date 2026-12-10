@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Year-End Celebration | 盲盒抽签·手机个人联机版</title>
-    <!-- Supabase 官方 Realtime JS Client -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase 官方 Realtime JS Client：本地托管，避免安卓网络拦截第三方 CDN -->
+    <script src="./supabase.js" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'"></script>
     <style>
         :root {
             --bg-deep: #2A084E;
@@ -124,10 +124,13 @@
             display: flex;
             align-items: center;
             justify-content: center;
+            flex-wrap: wrap;
             gap: 8px;
             font-size: 12px;
             color: var(--c-text-sub);
             margin: 6px auto 8px;
+            padding: 0 12px;
+            text-align: center;
             z-index: 10;
         }
         .status-dot {
@@ -580,6 +583,7 @@
         <div class="online-status-bar">
             <span class="status-dot" id="statusDot"></span>
             <span id="onlineStatusText">连接就绪 (支持本地离线与云端双模运行)</span>
+            <span id="stateVersionText" style="padding-left:8px; border-left:1px solid rgba(255,255,255,0.22); color:var(--c-gold); font-weight:700;">事件版本 #0</span>
         </div>
     </header>
 
@@ -872,6 +876,9 @@
         const STORAGE_KEY = 'YEAR_END_APP_STATE_V4';
         const MY_TICKET_KEY = 'YEAR_END_MY_TICKET_V4';
         const PRESET_KEY = 'YEAR_END_PRESET_QUEUE_V4';
+        const CLOUD_PENDING_KEY = 'YEAR_END_CLOUD_PENDING_V5';
+        const DEVICE_ID_KEY = 'YEAR_END_DEVICE_ID_V5';
+        const APP_STATE_SCHEMA_VERSION = 5;
 
         let SYNC_CHANNEL = null;
         try {
@@ -908,6 +915,35 @@
         let bgmPlaying = false;
         let synthBgmInterval = null; // 原生Web Audio合成音乐兜底
         let presetQueue = [];
+
+        // ★ 事件版本与可靠同步状态：版本号随每次有效修改递增，跨设备可直接核对
+        let currentRevision = 0;
+        let currentUpdatedAt = 0;
+        let currentResetAt = 0;
+        let cloudPushTimer = null;
+        let cloudPushPromise = null;
+        let cloudPollingInterval = null;
+        let cloudPollInFlight = false;
+        let lastCloudSyncAt = 0;
+        let isBootstrapping = true;
+        const DEVICE_ID = getOrCreateDeviceId();
+
+        function getOrCreateDeviceId() {
+            try {
+                let id = localStorage.getItem(DEVICE_ID_KEY);
+                if (!id) {
+                    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                        id = window.crypto.randomUUID();
+                    } else {
+                        id = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+                    }
+                    localStorage.setItem(DEVICE_ID_KEY, id);
+                }
+                return id;
+            } catch (e) {
+                return `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            }
+        }
 
         const POSES = [
             { title: "一起举起盲盒或礼物，拍张合照！", desc: "所有人把刚刚抽到的盲盒或礼物摆在胸前，露出最灿烂的笑容！" },
@@ -1000,67 +1036,99 @@
             }
         }
 
-        /* ★ 安卓微信专属强化：主动心跳轮询定时器（彻底解决安卓微信长连接被挂起导致不同步） */
-        let cloudPollingInterval = null;
-        function startCloudPolling() {
-            if (cloudPollingInterval) return;
-            cloudPollingInterval = setInterval(() => {
-                if (supabaseClient && isCloudOnline) {
-                    supabaseClient.from('event_room').select('state').eq('id', 'main').single()
-                        .then(({ data }) => {
-                            if (data && data.state && Object.keys(data.state).length > 0) {
-                                // 检查是否有更新
-                                const localRaw = localStorage.getItem(STORAGE_KEY);
-                                const localData = localRaw ? JSON.parse(localRaw) : null;
-                                if (!localData || (data.state.updatedAt && data.state.updatedAt > (localData.updatedAt || 0))) {
-                                    applyStateData(data.state);
-                                    renderAll();
-                                }
-                            }
-                        }).catch(() => {});
-                }
-            }, 2500); // 每 2.5 秒主动对齐一次，安卓微信绝不掉队
+        /* ★ 可靠同步核心：本地先落盘，云端确认后才清除待同步标记；安卓用主动轮询兜底 */
+        function getStateRevision(data) {
+            const value = Number(data && data.revision);
+            return Number.isFinite(value) && value > 0 ? value : 0;
         }
 
-        function initSupabase() {
+        function getStateUpdatedAt(data) {
+            const value = Number(data && data.updatedAt);
+            return Number.isFinite(value) && value > 0 ? value : 0;
+        }
+
+        function compareStateFreshness(a, b) {
+            const revA = getStateRevision(a);
+            const revB = getStateRevision(b);
+            if (revA !== revB) return revA > revB ? 1 : -1;
+
+            const timeA = getStateUpdatedAt(a);
+            const timeB = getStateUpdatedAt(b);
+            if (timeA !== timeB) return timeA > timeB ? 1 : -1;
+
+            const deviceA = String((a && a.updatedBy) || '');
+            const deviceB = String((b && b.updatedBy) || '');
+            if (deviceA === deviceB) return 0;
+            return deviceA > deviceB ? 1 : -1;
+        }
+
+        function isValidCloudState(data) {
+            return !!data && Array.isArray(data.availableNumbers) && Array.isArray(data.drawnRecords);
+        }
+
+        function getPendingCloudState() {
             try {
-                if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_KEY && window.supabase && typeof window.supabase.createClient === 'function') {
-                    supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY);
-                    setCloudStatus(true, "Supabase 实时云端已连通 · 跨手机自动同步");
+                const raw = localStorage.getItem(CLOUD_PENDING_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                return isValidCloudState(parsed) ? parsed : null;
+            } catch (e) {
+                return null;
+            }
+        }
 
-                    try {
-                        supabaseClient
-                            .channel('public:event_room')
-                            .on('postgres_changes', { event: '*', schema: 'public', table: 'event_room' }, payload => {
-                                if (payload.new && payload.new.state) {
-                                    applyStateData(payload.new.state);
-                                    renderAll();
-                                }
-                            })
-                            .subscribe((status) => {
-                                if (status === 'SUBSCRIBED') {
-                                    setCloudStatus(true, "Supabase 实时云端已连通 · 跨手机自动同步");
-                                }
-                            });
-                    } catch (err) {}
-
-                    // 初次拉取
-                    Promise.race([
-                        supabaseClient.from('event_room').select('state').eq('id', 'main').single(),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500))
-                    ]).then(({ data }) => {
-                        if (data && data.state && Object.keys(data.state).length > 0) {
-                            applyStateData(data.state);
-                            renderAll();
-                        }
-                    }).catch(() => {});
-
-                    // 启动全平台主动轮询心跳（兜底安卓微信挂起）
-                    startCloudPolling();
-                    return;
-                }
+        function setPendingCloudState(data) {
+            try {
+                localStorage.setItem(CLOUD_PENDING_KEY, JSON.stringify(data));
             } catch (e) {}
-            setCloudStatus(false, "局域网/本机模式就绪");
+        }
+
+        function clearPendingCloudStateThrough(revision) {
+            const pending = getPendingCloudState();
+            if (pending && getStateRevision(pending) <= revision) {
+                try {
+                    localStorage.removeItem(CLOUD_PENDING_KEY);
+                } catch (e) {}
+            }
+        }
+
+        function getRuntimeState(revision = currentRevision, updatedAt = currentUpdatedAt) {
+            return {
+                schemaVersion: APP_STATE_SCHEMA_VERSION,
+                revision: revision,
+                updatedAt: updatedAt,
+                updatedBy: DEVICE_ID,
+                resetAt: currentResetAt,
+                currentStep, totalCount, drawnRecords, availableNumbers,
+                currentWinner, personalWishes, savedPhotosList
+            };
+        }
+
+        function updateVersionDisplay(statusText = '') {
+            const el = document.getElementById('stateVersionText');
+            if (!el) return;
+            const pending = !!getPendingCloudState();
+            const suffix = pending ? " · 待云端确认" : (statusText ? ` · ${statusText}` : "");
+            el.innerText = `事件版本 #${currentRevision}${suffix}`;
+            el.style.color = pending ? '#FFB74D' : 'var(--c-gold)';
+            el.title = currentUpdatedAt
+                ? `最近更新：${new Date(currentUpdatedAt).toLocaleString()}`
+                : '尚未生成事件版本';
+        }
+
+        function writeLocalState(data, broadcast = false) {
+            currentRevision = getStateRevision(data);
+            currentUpdatedAt = getStateUpdatedAt(data);
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            } catch (e) {}
+
+            if (broadcast && SYNC_CHANNEL) {
+                try {
+                    SYNC_CHANNEL.postMessage({ type: 'STATE_UPDATED', payload: data });
+                } catch (e) {}
+            }
+            updateVersionDisplay();
         }
 
         function setCloudStatus(online, text) {
@@ -1069,6 +1137,206 @@
             const txt = document.getElementById('onlineStatusText');
             if (dot) dot.className = online ? "status-dot cloud" : "status-dot";
             if (txt) txt.innerText = text;
+            updateVersionDisplay();
+        }
+
+        function withSyncTimeout(promise, ms) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error("云端请求超时")), ms))
+            ]);
+        }
+
+        async function fetchCloudState() {
+            if (!supabaseClient) throw new Error("Supabase 尚未初始化");
+            const { data, error } = await withSyncTimeout(
+                supabaseClient.from('event_room').select('state').eq('id', 'main').maybeSingle(),
+                6500
+            );
+            if (error) throw error;
+            return data && data.state ? data.state : null;
+        }
+
+        function queueCloudPush(delay = 250) {
+            if (!supabaseClient) {
+                updateVersionDisplay();
+                return;
+            }
+            if (cloudPushTimer) clearTimeout(cloudPushTimer);
+            cloudPushTimer = setTimeout(() => {
+                cloudPushTimer = null;
+                pushPendingCloudState();
+            }, delay);
+        }
+
+        function pushPendingCloudState() {
+            if (cloudPushPromise) return cloudPushPromise;
+            if (!supabaseClient) return Promise.resolve(false);
+
+            cloudPushPromise = (async () => {
+                let pushedRevision = 0;
+                let pushedSuccessfully = false;
+                try {
+                    const pending = getPendingCloudState();
+                    if (!pending) return true;
+
+                    const remoteState = await fetchCloudState();
+                    if (isValidCloudState(remoteState) && compareStateFreshness(remoteState, pending) > 0) {
+                        applyStateData(remoteState);
+                        writeLocalState(remoteState);
+                        clearPendingCloudStateThrough(getStateRevision(remoteState));
+                        renderAll();
+                        lastCloudSyncAt = Date.now();
+                        setCloudStatus(true, "云端已有更新，已自动对齐");
+                        pushedSuccessfully = true;
+                        return true;
+                    }
+
+                    const { error } = await withSyncTimeout(
+                        supabaseClient.from('event_room').upsert({ id: 'main', state: pending }),
+                        8000
+                    );
+                    if (error) throw error;
+
+                    pushedRevision = getStateRevision(pending);
+                    clearPendingCloudStateThrough(pushedRevision);
+                    lastCloudSyncAt = Date.now();
+                    setCloudStatus(true, "云端已同步 · 跨设备一致");
+                    updateVersionDisplay("已同步");
+                    pushedSuccessfully = true;
+                    return true;
+                } catch (error) {
+                    console.warn("Supabase sync failed, will retry:", error);
+                    setCloudStatus(false, "云端同步失败 · 正在自动重试");
+                    updateVersionDisplay("自动重试中");
+                    queueCloudPush(2500);
+                    return false;
+                } finally {
+                    cloudPushPromise = null;
+                    if (pushedSuccessfully && getPendingCloudState()) {
+                        queueCloudPush(150);
+                    }
+                }
+            })();
+
+            return cloudPushPromise;
+        }
+
+        async function flushPendingCloudState() {
+            if (cloudPushTimer) {
+                clearTimeout(cloudPushTimer);
+                cloudPushTimer = null;
+            }
+            if (cloudPushPromise) {
+                await cloudPushPromise;
+            }
+            if (!getPendingCloudState()) return true;
+            return pushPendingCloudState();
+        }
+
+        function applyCloudState(remoteState, render = true) {
+            if (!isValidCloudState(remoteState)) return false;
+
+            const pending = getPendingCloudState();
+            const runtimeState = getRuntimeState();
+            const comparison = compareStateFreshness(remoteState, pending || runtimeState);
+
+            if (pending && comparison < 0) {
+                queueCloudPush(100);
+                return false;
+            }
+
+            if (comparison === 0) {
+                clearPendingCloudStateThrough(getStateRevision(remoteState));
+                updateVersionDisplay("已同步");
+                return false;
+            }
+
+            applyStateData(remoteState);
+            writeLocalState(remoteState);
+            clearPendingCloudStateThrough(getStateRevision(remoteState));
+            lastCloudSyncAt = Date.now();
+            updateVersionDisplay("已同步");
+            if (render) renderAll();
+            return true;
+        }
+
+        async function syncFromCloud(options = {}) {
+            if (!supabaseClient || cloudPollInFlight) return false;
+            cloudPollInFlight = true;
+            try {
+                if (getPendingCloudState()) {
+                    await pushPendingCloudState();
+                }
+
+                const remoteState = await fetchCloudState();
+                if (isValidCloudState(remoteState)) {
+                    applyCloudState(remoteState, true);
+                } else if (!getPendingCloudState()) {
+                    // 云端为空时用本机状态初始化；此后所有变化都由待同步队列可靠推送
+                    const initialRevision = Math.max(1, currentRevision);
+                    const initialData = getRuntimeState(initialRevision, Date.now());
+                    writeLocalState(initialData);
+                    setPendingCloudState(initialData);
+                    queueCloudPush(0);
+                }
+
+                lastCloudSyncAt = Date.now();
+                setCloudStatus(true, "Supabase 云端已连通 · 3 秒内自动对齐");
+                return true;
+            } catch (error) {
+                console.warn("Supabase pull failed:", error);
+                setCloudStatus(false, "云端暂时不可达 · 正在自动重试");
+                return false;
+            } finally {
+                cloudPollInFlight = false;
+            }
+        }
+
+        function startCloudPolling() {
+            if (cloudPollingInterval) return;
+            cloudPollingInterval = setInterval(() => {
+                syncFromCloud();
+            }, 3000);
+        }
+
+        async function initSupabase() {
+            if (!DEFAULT_SUPABASE_URL || !DEFAULT_SUPABASE_KEY) {
+                setCloudStatus(false, "未配置云端，当前仅使用本机模式");
+                return;
+            }
+            if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+                setCloudStatus(false, "同步组件加载失败 · 请刷新页面重试");
+                return;
+            }
+
+            try {
+                supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY);
+                setCloudStatus(false, "云端连接中 · 正在拉取最新版本");
+
+                supabaseClient
+                    .channel('public:event_room')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'event_room' }, payload => {
+                        if (payload.new && payload.new.state) {
+                            applyCloudState(payload.new.state, true);
+                            setCloudStatus(true, "实时云端已连通 · 跨设备自动同步");
+                        }
+                    })
+                    .subscribe((status) => {
+                        if (status === 'SUBSCRIBED') {
+                            setCloudStatus(true, "实时云端已连通 · 跨设备自动同步");
+                        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                            setCloudStatus(false, "实时连接中断 · 已启用轮询补偿");
+                        }
+                    });
+
+                startCloudPolling();
+                await syncFromCloud({ initial: true });
+            } catch (error) {
+                console.warn("Supabase init failed:", error);
+                setCloudStatus(false, "云端初始化失败 · 正在自动重试");
+                startCloudPolling();
+            }
         }
 
         function loadState() {
@@ -1078,21 +1346,30 @@
                     const parsed = JSON.parse(raw);
                     if (parsed && Array.isArray(parsed.availableNumbers)) {
                         applyStateData(parsed);
+                        updateVersionDisplay();
                         return;
                     }
                 }
             } catch (e) {}
+            currentRevision = 0;
+            currentUpdatedAt = 0;
             generateFreshPool(21, false);
+            updateVersionDisplay();
         }
 
         function applyStateData(data) {
             if (!data) return;
+            const incomingResetAt = Number(data.resetAt) || 0;
+            const resetChanged = incomingResetAt > 0 && incomingResetAt !== currentResetAt;
             currentStep = data.currentStep || 1;
             totalCount = data.totalCount || 21;
             drawnRecords = Array.isArray(data.drawnRecords) ? data.drawnRecords : [];
             availableNumbers = Array.isArray(data.availableNumbers) ? data.availableNumbers : [];
             currentWinner = data.currentWinner || null;
             personalWishes = data.personalWishes || {};
+            currentRevision = getStateRevision(data);
+            currentUpdatedAt = getStateUpdatedAt(data);
+            currentResetAt = incomingResetAt;
 
             if (Array.isArray(data.savedPhotosList)) {
                 savedPhotosList = data.savedPhotosList;
@@ -1104,37 +1381,25 @@
 
             const pIn = document.getElementById('participantInput');
             if (pIn) pIn.value = totalCount;
+            updateVersionDisplay();
+            if (resetChanged) clearMyTicketForNewEvent();
         }
 
         function saveState(broadcast = true) {
-            const data = {
-                currentStep, totalCount, drawnRecords, availableNumbers,
-                currentWinner, personalWishes, savedPhotosList,
-                updatedAt: Date.now()
-            };
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-            } catch (e) {}
+            const pending = getPendingCloudState();
+            currentRevision = Math.max(currentRevision, getStateRevision(pending)) + 1;
+            currentUpdatedAt = Date.now();
+            const data = getRuntimeState(currentRevision, currentUpdatedAt);
 
-            if (broadcast && SYNC_CHANNEL) {
-                try {
-                    SYNC_CHANNEL.postMessage({ type: 'STATE_UPDATED', payload: data });
-                } catch (e) {}
-            }
-
-            if (supabaseClient && isCloudOnline) {
-                try {
-                    supabaseClient
-                        .from('event_room')
-                        .upsert({ id: 'main', state: data })
-                        .then(({ error }) => {
-                            if (error) console.error("Supabase sync error:", error);
-                        });
-                } catch (e) {}
-            }
+            writeLocalState(data, broadcast);
+            setPendingCloudState(data);
+            updateVersionDisplay();
+            queueCloudPush(220);
+            return data;
         }
 
         function generateFreshPool(tCount, autoSave = true) {
+            currentResetAt = Date.now();
             totalCount = Math.max(1, parseInt(tCount) || 21);
             drawnRecords = [];
             availableNumbers = [];
@@ -1151,23 +1416,41 @@
             try {
                 const raw = localStorage.getItem(MY_TICKET_KEY);
                 if (raw) {
-                    myTicket = JSON.parse(raw);
-                    renderMyTicketView();
+                    const savedTicket = JSON.parse(raw);
+                    const stillValid = savedTicket && drawnRecords.some(r => r.num === savedTicket.num && r.name === savedTicket.name);
+                    if (stillValid) {
+                        myTicket = savedTicket;
+                        renderMyTicketView();
+                    } else {
+                        clearMyTicketForNewEvent();
+                    }
                 }
             } catch (e) {}
         }
 
-        function resetMyTicketOnly() {
-            if (confirm("确定要重置你在本机上抽中的号码吗？")) {
+        function clearMyTicketForNewEvent() {
+            try {
                 localStorage.removeItem(MY_TICKET_KEY);
-                myTicket = null;
-                document.getElementById('playerRegisterForm').style.display = 'block';
-                document.getElementById('playerDrawnSuccessBox').style.display = 'none';
-                document.getElementById('playerMyNumber').innerText = '??';
-                document.getElementById('playerStatusBadge').innerText = '输入姓名/昵称，抽取专属盲盒编号';
-                const btn = document.getElementById('playerDrawBtn');
+            } catch (e) {}
+            myTicket = null;
+            const form = document.getElementById('playerRegisterForm');
+            const successBox = document.getElementById('playerDrawnSuccessBox');
+            const numberEl = document.getElementById('playerMyNumber');
+            const badge = document.getElementById('playerStatusBadge');
+            const btn = document.getElementById('playerDrawBtn');
+            if (form) form.style.display = 'block';
+            if (successBox) successBox.style.display = 'none';
+            if (numberEl) numberEl.innerText = '??';
+            if (badge) badge.innerText = '输入姓名/昵称，抽取专属盲盒编号';
+            if (btn) {
                 btn.disabled = false;
                 btn.innerText = '🎁 抽取我的专属盲盒编号';
+            }
+        }
+
+        function resetMyTicketOnly() {
+            if (confirm("确定要重置你在本机上抽中的号码吗？")) {
+                clearMyTicketForNewEvent();
                 renderAll();
             }
         }
@@ -1266,12 +1549,10 @@
 
             if (supabaseClient && isCloudOnline) {
                 try {
-                    await Promise.race([
-                        supabaseClient.from('event_room').select('state').eq('id', 'main').single().then(({ data }) => {
-                            if (data && data.state) applyStateData(data.state);
-                        }),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2000))
-                    ]);
+                    const remoteState = await fetchCloudState();
+                    if (isValidCloudState(remoteState)) {
+                        applyCloudState(remoteState, false);
+                    }
                 } catch (e) {}
             } else {
                 loadState();
@@ -1356,9 +1637,9 @@
         }
 
         /* 主持人流程切换：Step 1/2/3 自由点击查看 */
-        function goToStep(step) {
+        function goToStep(step, persist = true) {
             currentStep = step;
-            saveState(true);
+            if (!isBootstrapping && persist) saveState(true);
 
             for (let i = 1; i <= 3; i++) {
                 const node = document.getElementById(`stepNode${i}`);
@@ -1750,17 +2031,27 @@
             renderAll();
         }
 
-        function onResetAll() {
-            if (confirm("确定要彻底重置整场活动与所有内容（包括全部已抽号码、留言与相册照片）吗？")) {
-                localStorage.removeItem(MY_TICKET_KEY);
-                myTicket = null;
-                generateFreshPool(totalCount, false);
-                savedPhotosList = [];
-                personalWishes = {};
-                saveState(true);
-                goToStep(1);
-                renderAll();
-                location.reload();
+        async function onResetAll() {
+            if (!confirm("确定要彻底重置整场活动与所有内容（包括全部已抽号码、留言与相册照片）吗？")) return;
+
+            clearMyTicketForNewEvent();
+            currentStep = 1;
+            generateFreshPool(totalCount, false);
+            savedPhotosList = [];
+            personalWishes = {};
+            saveState(true);
+            goToStep(1, false);
+            renderAll();
+
+            setCloudStatus(isCloudOnline, "重置已写入本机 · 正在等待云端确认");
+            updateVersionDisplay("重置同步中");
+            const synced = await flushPendingCloudState();
+            if (synced) {
+                setCloudStatus(true, "整场重置已同步云端 · 其他设备将在 3 秒内刷新");
+                updateVersionDisplay("重置已同步");
+                setTimeout(() => location.reload(), 550);
+            } else {
+                alert(`⚠️ 本机已重置，但云端还没有确认。\n\n当前事件版本 #${currentRevision}。请保持本页联网，系统会自动重试；看到“已同步”后再关闭页面。`);
             }
         }
 
@@ -1986,17 +2277,14 @@
 
             // 监听窗口重新激活（处理手机锁屏或切换后台后回来立刻自动对齐）
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && supabaseClient && isCloudOnline) {
-                    supabaseClient.from('event_room').select('state').eq('id', 'main').single().then(({ data }) => {
-                        if (data && data.state) {
-                            applyStateData(data.state);
-                            renderAll();
-                        }
-                    }).catch(() => {});
+                if (document.visibilityState === 'visible') {
+                    syncFromCloud();
                 }
             });
 
+            window.addEventListener('online', () => syncFromCloud());
             renderAll();
+            isBootstrapping = false;
         }
 
         window.addEventListener('DOMContentLoaded', initApp);

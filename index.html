@@ -394,7 +394,7 @@
             margin-top: 14px;
             text-align: left;
             animation: fadeIn 0.4s ease;
-        }
+        }        
         .task-tag {
             display: inline-block;
             background: rgba(255, 208, 0, 0.18);
@@ -405,6 +405,52 @@
             font-size: 11px;
             font-weight: 700;
             margin-bottom: 6px;
+        }
+        /* 多图网格相册样式 */
+        .photo-gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+            gap: 10px;
+            margin-top: 14px;
+        }
+        .gallery-item {
+            position: relative;
+            aspect-ratio: 1;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: #000;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            cursor: pointer;
+        }
+        .gallery-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transition: transform 0.2s ease;
+        }
+        .gallery-item:hover img {
+            transform: scale(1.05);
+        }
+        .gallery-del-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: rgba(229, 57, 53, 0.85);
+            color: #FFF;
+            border: none;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 5;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
         }
 
         body.presentation-mode {
@@ -657,14 +703,22 @@
                             <div style="font-size: 13px; color: #EEE; margin-top: 4px;" id="finalPoseDesc">所有人举起手中的盲盒，露出最灿烂的笑容，迎接更美好的明天！</div>
                             <button class="btn-sm" style="margin-top: 10px;" onclick="generateNewPose()">换个姿势</button>
                         </div>
+                        <!-- 多图上传与相册展示区 -->
                         <div style="border: 2px dashed rgba(255,255,255,0.25); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 14px;">
-                            <input type="file" id="photoFileInput" accept="image/*" style="display: none;" onchange="handlePhotoUpload(event)">
-                            <button class="btn-sm" onclick="document.getElementById('photoFileInput').click()">📁 上传团队大合影</button>
-                            <button class="btn-sm danger" id="removePhotoBtn" style="display: none; margin-left: 6px;" onclick="removePhoto()">移除照片</button>
-                            <div id="photoPreviewWrap" style="display: none; margin-top: 10px; border-radius: 10px; overflow: hidden;">
-                                <img id="groupPhotoImg" src="" style="width: 100%; display: block;" alt="合影">
+                            <input type="file" id="photoFileInput" accept="image/*" multiple style="display: none;" onchange="handleMultiplePhotosUpload(event)">
+                            <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                                <button class="btn-sm" onclick="document.getElementById('photoFileInput').click()">📁 上传团队照片 (支持多选/追加)</button>
+                                <button class="btn-sm danger" id="removeAllPhotosBtn" style="display: none;" onclick="removeAllPhotos()">清空全部照片</button>
                             </div>
+
+                            <div style="font-size: 11px; color: var(--c-text-sub); margin-top: 6px;">
+                                支持一次性选择多张，或分多次拍摄追加上传（已自动智能优化压缩）
+                            </div>
+
+                            <!-- 照片墙网格容器 -->
+                            <div class="photo-gallery-grid" id="photoGalleryContainer"></div>
                         </div>
+
 
                         <h4 style="font-size: 14px; color: var(--c-gold); margin-bottom: 8px;">💬 全员精彩留言与祝福汇总：</h4>
                         <div id="reviewNotesList"></div>
@@ -783,7 +837,7 @@
         let rollTimer = null;
 
         let personalWishes = {};
-        let savedPhotoData = "";
+        let savedPhotosList = []; // 多图相册数组
         let myTicket = null;
         let currentTaskIndex = 0;
 
@@ -887,7 +941,14 @@
             availableNumbers = Array.isArray(data.availableNumbers) ? data.availableNumbers : [];
             currentWinner = data.currentWinner || null;
             personalWishes = data.personalWishes || {};
-            savedPhotoData = data.savedPhotoData || "";
+                        // 兼容以前单张数据与新的多张数组
+            if (Array.isArray(data.savedPhotosList)) {
+                savedPhotosList = data.savedPhotosList;
+            } else if (data.savedPhotoData && typeof data.savedPhotoData === 'string') {
+                savedPhotosList = [data.savedPhotoData];
+            } else {
+                savedPhotosList = [];
+            }
 
             const pIn = document.getElementById('participantInput');
             if (pIn) pIn.value = totalCount;
@@ -1250,7 +1311,7 @@
                     box.appendChild(item);
                 });
             }
-            renderSavedPhoto();
+             renderPhotoGallery();
         }
 
         function generateNewPose() {
@@ -1260,48 +1321,98 @@
             playBeep();
         }
 
-        function handlePhotoUpload(e) {
-            const f = e.target.files[0];
-            if (!f) return;
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                const img = new Image();
-                img.onload = function() {
-                    const canvas = document.createElement('canvas');
-                    let w = img.width, h = img.height;
-                    if (w > 1200) { h = Math.round((h * 1200) / w); w = 1200; }
-                    canvas.width = w; canvas.height = h;
-                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-                    savedPhotoData = canvas.toDataURL('image/jpeg', 0.8);
-                    saveState(true);
-                    renderSavedPhoto();
-                    fireConfetti();
+        // 多图批量上传并压缩处理
+        function handleMultiplePhotosUpload(e) {
+            const files = Array.from(e.target.files);
+            if (!files || files.length === 0) return;
+
+            let loadedCount = 0;
+            const newCompressedPhotos = [];
+
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        let w = img.width, h = img.height;
+                        const maxW = 1000;
+                        if (w > maxW) {
+                            h = Math.round((h * maxW) / w);
+                            w = maxW;
+                        }
+                        canvas.width = w; 
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+                        // 压缩为 0.75 质量的 JPEG，轻量且清晰
+                        const base64 = canvas.toDataURL('image/jpeg', 0.75);
+                        newCompressedPhotos.push(base64);
+
+                        loadedCount++;
+                        if (loadedCount === files.length) {
+                            // 全部加载压缩完毕，追加到相册
+                            savedPhotosList = savedPhotosList.concat(newCompressedPhotos);
+                            saveState(true);
+                            renderPhotoGallery();
+                            fireConfetti();
+                            e.target.value = ''; // 重置选择框以支持再次上传
+                        }
+                    };
+                    img.src = evt.target.result;
                 };
-                img.src = evt.target.result;
-            };
-            reader.readAsDataURL(f);
+                reader.readAsDataURL(file);
+            });
         }
 
-        function renderSavedPhoto() {
-            const wrap = document.getElementById('photoPreviewWrap');
-            const img = document.getElementById('groupPhotoImg');
-            const btn = document.getElementById('removePhotoBtn');
-            if (savedPhotoData) {
-                img.src = savedPhotoData;
-                wrap.style.display = 'block';
-                btn.style.display = 'inline-block';
+        // 渲染照片墙相册
+        function renderPhotoGallery() {
+            const container = document.getElementById('photoGalleryContainer');
+            const clearBtn = document.getElementById('removeAllPhotosBtn');
+            if (!container) return;
+            container.innerHTML = '';
+
+            if (savedPhotosList && savedPhotosList.length > 0) {
+                clearBtn.style.display = 'inline-block';
+                savedPhotosList.forEach((src, idx) => {
+                    const item = document.createElement('div');
+                    item.className = 'gallery-item';
+                    item.innerHTML = `
+                        <img src="${src}" alt="聚会精彩照" onclick="openLightbox('${src}')">
+                        <button class="gallery-del-btn" title="删除该张" onclick="deleteSinglePhoto(event, ${idx})">✖</button>
+                    `;
+                    container.appendChild(item);
+                });
             } else {
-                wrap.style.display = 'none';
-                btn.style.display = 'none';
+                clearBtn.style.display = 'none';
+                container.innerHTML = '<div style="grid-column: 1/-1; font-size:12px; color:rgba(255,255,255,0.4); padding:10px 0;">暂未上传照片，快去拍一张大合影吧！</div>';
             }
         }
 
-        function removePhoto() {
-            if (confirm("确定要移除已上传的合影吗？")) {
-                savedPhotoData = "";
+        function deleteSinglePhoto(e, idx) {
+            e.stopPropagation();
+            if (confirm("确定要删除这张照片吗？")) {
+                savedPhotosList.splice(idx, 1);
                 saveState(true);
-                renderSavedPhoto();
+                renderPhotoGallery();
             }
+        }
+
+        function removeAllPhotos() {
+            if (confirm("确定要清空相册中的所有照片吗？")) {
+                savedPhotosList = [];
+                saveState(true);
+                renderPhotoGallery();
+            }
+        }
+
+        function openLightbox(src) {
+            document.getElementById('lightboxImg').src = src;
+            document.getElementById('photoLightboxModal').style.display = 'flex';
+        }
+
+        function closeLightboxModal() {
+            document.getElementById('photoLightboxModal').style.display = 'none';
         }
 
         /* 角色身份切换控制与安全口令鉴权 */

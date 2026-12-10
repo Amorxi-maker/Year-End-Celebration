@@ -553,7 +553,7 @@
                         <div id="playerTaskDesc" style="font-size: 13px; color: var(--c-text-sub); line-height: 1.5; margin-bottom: 12px;"></div>
 
                         <div class="input-text-group" style="margin-bottom: 10px;">
-                            <label>💬 顺手写下一句话 (实时同步到大屏回顾):</label>
+                            <label>💬 顺手写下一句话 (实时同步到总控台):</label>
                             <input type="text" id="playerWishInput" placeholder="写一句新年愿望、烤肉感言或趣事...">
                         </div>
 
@@ -741,7 +741,7 @@
 
     <script>
         // 主持人保护口令（防止其他同事点击切换到主持人总控台乱动）
-        const HOST_SECRET_PASSWORD = "2018";
+        const HOST_SECRET_PASSWORD = "2027";
 
         // 内置手机端轻松小互动题库
         const PERSONAL_ACTIVITIES = [
@@ -828,7 +828,7 @@
             try {
                 if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_KEY && window.supabase && typeof window.supabase.createClient === 'function') {
                     supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY);
-                    setCloudStatus(true, "Supabase 实时云端已连通 · 全球跨手机自动同步");
+                    setCloudStatus(true, "Supabase 实时云端已连通 · 跨手机自动同步");
 
                     try {
                         supabaseClient

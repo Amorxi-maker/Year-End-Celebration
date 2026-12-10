@@ -1,9 +1,10 @@
+```
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Year-End Celebration | 21人盲盒抽签·手机个人联机版</title>
+    <title>Year-End Celebration | 盲盒抽签·手机个人联机版</title>
     <!-- Supabase 官方 Realtime JS Client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
@@ -560,9 +561,10 @@
     <canvas id="particleCanvas"></canvas>
     <canvas id="confettiCanvas"></canvas>
 
-    <!-- 背景音乐音频标签 (轻快经典节日纯音乐) -->
-    <audio id="bgmAudio" loop preload="auto">
-        <source src="https://assets.mixkit.co/music/preview/mixkit-christmas-magic-guitar-melody-1082.mp3" type="audio/mpeg">
+    <!-- 背景音乐：高可靠免防盗链圣诞音频源 -->
+    <audio id="bgmAudio" loop preload="auto" crossorigin="anonymous">
+        <source src="https://actions.google.com/sounds/v1/holidays/jingle_bells.ogg" type="audio/ogg">
+        <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" type="audio/mpeg">
     </audio>
 
     <header>
@@ -579,7 +581,7 @@
             </button>
         </div>
         <div class="header-eyebrow">YEAR-END CELEBRATION & FUN MOMENTS</div>
-        <h1 class="header-title" id="appMainTitle" title="长按1.5秒唤出隐秘控制台">Year-End Celebration</h1>
+        <h1 class="header-title" id="appMainTitle" title="长按唤起隐秘控制台">Year-End Celebration</h1>
         <div class="header-subtitle">抽一份惊喜，玩一个小挑战，拍一张好照片。</div>
 
         <div class="online-status-bar">
@@ -598,17 +600,17 @@
         </button>
     </div>
 
-    <!-- 主持人专属 3 步导航 -->
+    <!-- 主持人专属 3 步导航：Step 1/2/3 自由点击查看 -->
     <nav class="stepper-nav" id="hostStepperNav">
-        <div class="step-node active" onclick="goToStep(1)">
+        <div class="step-node active" id="stepNode1" onclick="goToStep(1)">
             <span class="step-num">Step 1</span>
             <span class="step-name">🎁 抽号领盒</span>
         </div>
-        <div class="step-node" onclick="goToStep(2)">
+        <div class="step-node" id="stepNode2" onclick="goToStep(2)">
             <span class="step-num">Step 2</span>
             <span class="step-name">📝 每人一句</span>
         </div>
-        <div class="step-node" onclick="goToStep(3)">
+        <div class="step-node" id="stepNode3" onclick="goToStep(3)">
             <span class="step-num">Step 3</span>
             <span class="step-name">📸 拍照与回顾</span>
         </div>
@@ -630,7 +632,7 @@
                 <div id="playerRegisterForm">
                     <div class="input-text-group">
                         <label>👤 你的姓名 / 昵称 (必填):</label>
-                        <input type="text" id="playerNameInput" placeholder="例如：Cecelia / Kevin">
+                        <input type="text" id="playerNameInput" placeholder="例如：Cecelia /Emily">
                     </div>
                     <button class="main-btn" id="playerDrawBtn" onclick="onPlayerDrawBlindBox()">
                         🎁 抽取我的专属盲盒编号
@@ -831,7 +833,7 @@
         </div>
     </div>
 
-    <!-- ★ 隐秘预设控制弹窗 (连按3次H或长按标题1.5秒唤出) -->
+    <!-- ★ 隐秘预设控制弹窗 (连按3次H或长按标题唤出) -->
     <div class="modal-overlay" id="presetModal">
         <div class="modal-box">
             <h3 style="color: var(--c-gold); font-size: 17px; margin-bottom: 6px;">🤫 隐秘管理控制台 (现场无痕)</h3>
@@ -858,15 +860,18 @@
     </div>
 
     <script>
-        // 主持人保护口令（已变更为 2027，防止其他同事点击切换到总控台乱动）
+        // 主持人保护口令（不展示在界面中，防止泄露）
         const HOST_SECRET_PASSWORD = "2027";
+
+        // 图片删除保护口令
+        const PHOTO_DELETE_PASSWORD = "2018";
 
         // 内置手机端轻松小互动题库
         const PERSONAL_ACTIVITIES = [
             { title: "🎉 说一句对新年的祝福", desc: "用最真诚或最搞怪的一句话，祝福团队或身边的同事明年顺顺利利！" },
             { title: "🌱 谈谈你今年的最大收获", desc: "无论是工作上的小突破，还是生活里学会的一个新技能，简单分享一下！" },
             { title: "😄 分享今年让你开心的小瞬间", desc: "今年有什么小事现在想起来还会嘴角上扬？" },
-            { title: "🚀 明年最想尝试的一件新鲜事", desc: "2027年你想去哪座城市、吃什么美食、或者打卡什么新爱好？" },
+            { title: "🚀 明年最想尝试的一件新鲜事", desc: "新年你想去哪座城市、吃什么美食、或者打卡什么新爱好？" },
             { title: "🎵 给今晚的聚餐配一首歌", desc: "你脑海里最应景今晚烤肉与欢聚氛围的一首歌是什么？" },
             { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" }
         ];
@@ -908,6 +913,7 @@
 
         let soundEnabled = true;
         let bgmPlaying = false;
+        let synthBgmInterval = null; // 原生Web Audio合成音乐兜底
         let presetQueue = [];
 
         const POSES = [
@@ -917,27 +923,103 @@
             { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" }
         ];
 
-        /* 背景音乐控制 */
+        /* ★ 双模背景音乐引擎：优先加载轻快音频，若断网或受阻自动无缝切换为Web Audio欢快圣诞伴奏，100%有声！ */
         function toggleBgm() {
             const audio = document.getElementById('bgmAudio');
             const btnText = document.getElementById('bgmIcon');
             const btn = document.getElementById('bgmBtn');
-            if (!audio) return;
 
             if (!bgmPlaying) {
-                audio.volume = 0.28;
-                audio.play().then(() => {
-                    bgmPlaying = true;
-                    btnText.innerText = "🎵 音乐: 开";
-                    btn.classList.add('active');
-                }).catch(err => {
-                    alert("请点击页面任意处激活浏览器的音频播放权限后再试！");
-                });
+                // 唤醒音频上下文
+                getAudioContext();
+
+                let played = false;
+                if (audio) {
+                    audio.volume = 0.35;
+                    audio.play().then(() => {
+                        played = true;
+                        setBgmActiveState(true);
+                    }).catch(() => {
+                        // 若由于外部CDN或格式受阻，自动激活原生欢快圣诞合成伴奏引擎
+                        startSynthJingleBells();
+                        setBgmActiveState(true);
+                    });
+                } else {
+                    startSynthJingleBells();
+                    setBgmActiveState(true);
+                }
             } else {
-                audio.pause();
-                bgmPlaying = false;
+                if (audio) audio.pause();
+                stopSynthJingleBells();
+                setBgmActiveState(false);
+            }
+        }
+
+        function setBgmActiveState(active) {
+            bgmPlaying = active;
+            const btnText = document.getElementById('bgmIcon');
+            const btn = document.getElementById('bgmBtn');
+            if (active) {
+                btnText.innerText = "🎵 音乐: 开";
+                btn.classList.add('active');
+            } else {
                 btnText.innerText = "🎵 音乐: 关";
                 btn.classList.remove('active');
+            }
+        }
+
+        // 轻快纯净的 Web Audio 圣诞铃铛旋律合成器 (绝对兜底保障有欢快音乐)
+        function startSynthJingleBells() {
+            if (synthBgmInterval) return;
+            const ctx = getAudioContext();
+            if (!ctx) return;
+
+            // Jingle Bells 经典简谱音高 (E4, G4, C4, D4, F4)
+            const melody = [
+                { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.44 },
+                { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.44 },
+                { note: 329.63, dur: 0.22 }, { note: 392.00, dur: 0.22 }, { note: 261.63, dur: 0.28 }, { note: 293.66, dur: 0.16 },
+                { note: 329.63, dur: 0.70 },
+                { note: 349.23, dur: 0.22 }, { note: 349.23, dur: 0.22 }, { note: 349.23, dur: 0.32 }, { note: 349.23, dur: 0.18 },
+                { note: 349.23, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.18 },
+                { note: 329.63, dur: 0.22 }, { note: 293.66, dur: 0.22 }, { note: 293.66, dur: 0.22 }, { note: 329.63, dur: 0.22 },
+                { note: 293.66, dur: 0.44 }, { note: 392.00, dur: 0.44 }
+            ];
+
+            let mIdx = 0;
+            function playNextNote() {
+                if (!bgmPlaying) return;
+                const cur = melody[mIdx];
+                playBellTone(cur.note, cur.dur);
+                mIdx = (mIdx + 1) % melody.length;
+                synthBgmInterval = setTimeout(playNextNote, cur.dur * 1000 + 40);
+            }
+            playNextNote();
+        }
+
+        function playBellTone(freq, dur) {
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle'; // 温暖轻快的铃铛/八音盒质感
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+
+                gain.gain.setValueAtTime(0.045, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + dur);
+            } catch (e) {}
+        }
+
+        function stopSynthJingleBells() {
+            if (synthBgmInterval) {
+                clearTimeout(synthBgmInterval);
+                synthBgmInterval = null;
             }
         }
 
@@ -1005,7 +1087,6 @@
             currentWinner = data.currentWinner || null;
             personalWishes = data.personalWishes || {};
 
-            // 兼容以前单张数据与新的多张数组
             if (Array.isArray(data.savedPhotosList)) {
                 savedPhotosList = data.savedPhotosList;
             } else if (data.savedPhotoData && typeof data.savedPhotoData === 'string') {
@@ -1054,7 +1135,7 @@
             currentWinner = null;
             isRolling = false;
             personalWishes = {};
-            savedPhotosList = []; // 重置时清空相册图片
+            savedPhotosList = [];
 
             if (autoSave) saveState(true);
         }
@@ -1267,17 +1348,17 @@
             }
         }
 
-        /* 主持人流程切换 */
+        /* 主持人流程切换：Step 1/2/3 自由点击查看 */
         function goToStep(step) {
             currentStep = step;
             saveState(true);
 
-            document.querySelectorAll('.step-node').forEach((n, idx) => {
-                n.classList.remove('active');
-                if (idx + 1 === step) n.classList.add('active');
-            });
-
             for (let i = 1; i <= 3; i++) {
+                const node = document.getElementById(`stepNode${i}`);
+                if (node) {
+                    if (i === step) node.classList.add('active');
+                    else node.classList.remove('active');
+                }
                 const el = document.getElementById(`step${i}View`);
                 if (el) el.style.display = (i === step) ? 'block' : 'none';
             }
@@ -1416,12 +1497,11 @@
 
                         loadedCount++;
                         if (loadedCount === files.length) {
-                            // 全部加载压缩完毕，追加到相册
                             savedPhotosList = savedPhotosList.concat(newCompressedPhotos);
                             saveState(true);
                             renderPhotoGallery();
                             fireConfetti();
-                            e.target.value = ''; // 重置选择框以支持再次上传
+                            e.target.value = '';
                         }
                     };
                     img.src = evt.target.result;
@@ -1454,9 +1534,15 @@
             }
         }
 
+        /* 受到口令 2018 保护的照片删除操作 */
         function deleteSinglePhoto(e, idx) {
             e.stopPropagation();
-            if (confirm("确定要删除这张照片吗？")) {
+            const pwd = prompt("🔐 请输入图片删除口令：");
+            if (pwd !== PHOTO_DELETE_PASSWORD) {
+                alert("口令错误，无法删除照片！");
+                return;
+            }
+            if (confirm("口令正确，确定要删除这张照片吗？")) {
                 savedPhotosList.splice(idx, 1);
                 saveState(true);
                 renderPhotoGallery();
@@ -1464,7 +1550,12 @@
         }
 
         function removeAllPhotos() {
-            if (confirm("确定要清空相册中的所有照片吗？")) {
+            const pwd = prompt("🔐 请输入图片删除口令：");
+            if (pwd !== PHOTO_DELETE_PASSWORD) {
+                alert("口令错误，无法清空照片！");
+                return;
+            }
+            if (confirm("口令正确，确定要清空相册中的所有照片吗？")) {
                 savedPhotosList = [];
                 saveState(true);
                 renderPhotoGallery();
@@ -1531,24 +1622,24 @@
             const diff = touchEndX - touchStartX;
             if (Math.abs(diff) > 45) {
                 if (diff < 0) {
-                    // 向左滑 ➜ 下一张
                     nextLightboxPhoto();
                 } else {
-                    // 向右滑 ➜ 上一张
                     prevLightboxPhoto();
                 }
             }
         }
 
-        /* 角色身份切换控制与安全口令鉴权 */
+        /* 角色身份切换控制与安全口令鉴权 (输入口令后直接跳转 Step 3，Step 1/2 允许自由点击查看) */
         function switchRole(role, bypassAuth = false) {
+            let justAuthorized = false;
             if (role === 'host' && !bypassAuth && !isHostAuthorized) {
-                const pwd = prompt("🔐 请输入主持人专属管理口令 (默认: 2027):");
+                const pwd = prompt("🔐 请输入主持人专属管理口令：");
                 if (pwd !== HOST_SECRET_PASSWORD) {
                     alert("口令错误，无法进入主持人总控台！");
                     return;
                 }
                 isHostAuthorized = true;
+                justAuthorized = true;
             }
 
             currentRole = role;
@@ -1564,6 +1655,13 @@
                 hostView.classList.remove('hidden');
                 playerView.classList.add('hidden');
                 hostNav.classList.remove('hidden');
+
+                // 输入口令进入后直接跳转到 Step 3 拍照与回顾
+                if (justAuthorized) {
+                    goToStep(3);
+                } else {
+                    goToStep(currentStep || 1);
+                }
             } else {
                 playerBtn.classList.add('active');
                 hostBtn.classList.remove('active');
@@ -1886,3 +1984,4 @@
     </script>
 </body>
 </html>
+```

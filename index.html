@@ -1000,6 +1000,28 @@
             }
         }
 
+        /* ★ 安卓微信专属强化：主动心跳轮询定时器（彻底解决安卓微信长连接被挂起导致不同步） */
+        let cloudPollingInterval = null;
+        function startCloudPolling() {
+            if (cloudPollingInterval) return;
+            cloudPollingInterval = setInterval(() => {
+                if (supabaseClient && isCloudOnline) {
+                    supabaseClient.from('event_room').select('state').eq('id', 'main').single()
+                        .then(({ data }) => {
+                            if (data && data.state && Object.keys(data.state).length > 0) {
+                                // 检查是否有更新
+                                const localRaw = localStorage.getItem(STORAGE_KEY);
+                                const localData = localRaw ? JSON.parse(localRaw) : null;
+                                if (!localData || (data.state.updatedAt && data.state.updatedAt > (localData.updatedAt || 0))) {
+                                    applyStateData(data.state);
+                                    renderAll();
+                                }
+                            }
+                        }).catch(() => {});
+                }
+            }, 2500); // 每 2.5 秒主动对齐一次，安卓微信绝不掉队
+        }
+
         function initSupabase() {
             try {
                 if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_KEY && window.supabase && typeof window.supabase.createClient === 'function') {
@@ -1015,9 +1037,14 @@
                                     renderAll();
                                 }
                             })
-                            .subscribe();
+                            .subscribe((status) => {
+                                if (status === 'SUBSCRIBED') {
+                                    setCloudStatus(true, "Supabase 实时云端已连通 · 跨手机自动同步");
+                                }
+                            });
                     } catch (err) {}
 
+                    // 初次拉取
                     Promise.race([
                         supabaseClient.from('event_room').select('state').eq('id', 'main').single(),
                         new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500))
@@ -1027,6 +1054,9 @@
                             renderAll();
                         }
                     }).catch(() => {});
+
+                    // 启动全平台主动轮询心跳（兜底安卓微信挂起）
+                    startCloudPolling();
                     return;
                 }
             } catch (e) {}
@@ -1951,6 +1981,18 @@
                 if (e.key === STORAGE_KEY) {
                     loadState();
                     renderAll();
+                }
+            });
+
+            // 监听窗口重新激活（处理手机锁屏或切换后台后回来立刻自动对齐）
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && supabaseClient && isCloudOnline) {
+                    supabaseClient.from('event_room').select('state').eq('id', 'main').single().then(({ data }) => {
+                        if (data && data.state) {
+                            applyStateData(data.state);
+                            renderAll();
+                        }
+                    }).catch(() => {});
                 }
             });
 

@@ -923,37 +923,74 @@
             { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" }
         ];
 
-        /* ★ 双模背景音乐引擎：优先加载轻快音频，若断网或受阻自动无缝切换为Web Audio欢快圣诞伴奏，100%有声！ */
-        function toggleBgm() {
+        // 音乐开关与播放控制（带强制发声兜底）
+        let isBgmPlaying = false;
+        let jingleBellsTimer = null;
+
+        function toggleBGM() {
+            const btn = document.getElementById('bgmToggleBtn');
             const audio = document.getElementById('bgmAudio');
-            const btnText = document.getElementById('bgmIcon');
-            const btn = document.getElementById('bgmBtn');
 
-            if (!bgmPlaying) {
-                // 唤醒音频上下文
-                getAudioContext();
+            if (!isBgmPlaying) {
+                // 点击开启音乐
+                isBgmPlaying = true;
+                if (btn) btn.innerText = '🎵 音乐: 开';
 
-                let played = false;
+                // 先尝试播放音频文件
                 if (audio) {
                     audio.volume = 0.35;
-                    audio.play().then(() => {
-                        played = true;
-                        setBgmActiveState(true);
-                    }).catch(() => {
-                        // 若由于外部CDN或格式受阻，自动激活原生欢快圣诞合成伴奏引擎
-                        startSynthJingleBells();
-                        setBgmActiveState(true);
+                    audio.play().catch(err => {
+                        console.warn("外部音频文件加载失败，启动内置清脆圣诞伴奏:", err);
+                        playBuiltinJingleBells(); // 外链失败时，自动用手机内置铃铛发声
                     });
                 } else {
-                    startSynthJingleBells();
-                    setBgmActiveState(true);
+                    playBuiltinJingleBells();
                 }
             } else {
+                // 点击关闭音乐
+                isBgmPlaying = false;
+                if (btn) btn.innerText = '🎵 音乐: 关';
                 if (audio) audio.pause();
-                stopSynthJingleBells();
-                setBgmActiveState(false);
+                stopBuiltinJingleBells();
             }
         }
+
+        // 内置原生轻快圣诞铃铛音乐引擎（免下载、零外链、必响）
+        function playBuiltinJingleBells() {
+            stopBuiltinJingleBells();
+            const notes = [
+                659.25, 659.25, 659.25,
+                659.25, 659.25, 659.25,
+                659.25, 783.99, 523.25, 587.33, 659.25,
+                698.46, 698.46, 698.46, 698.46, 698.46, 659.25, 659.25
+            ];
+            let step = 0;
+            jingleBellsTimer = setInterval(() => {
+                if (!isBgmPlaying) return;
+                try {
+                    const ctx = getAudioContext();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(notes[step % notes.length], ctx.currentTime);
+                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.3);
+                    step++;
+                } catch(e) {}
+            }, 320);
+        }
+
+        function stopBuiltinJingleBells() {
+            if (jingleBellsTimer) {
+                clearInterval(jingleBellsTimer);
+                jingleBellsTimer = null;
+            }
+        }
+
 
         function setBgmActiveState(active) {
             bgmPlaying = active;

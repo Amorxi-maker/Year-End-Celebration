@@ -662,11 +662,6 @@
                         </div>
                     </div>
 
-                    <div style="margin-top: 14px;">
-                        <button class="btn-sm danger" style="width: 100%; opacity: 0.8;" onclick="resetMyTicketOnly()">
-                            🔄 重新抽取此号 (测试调试用)
-                        </button>
-                    </div>
                 </div>
             </div>
 
@@ -700,7 +695,7 @@
                             </div>
                             <div style="display: flex; gap: 6px;">
                                 <button class="btn-sm" id="genPoolBtn" onclick="onGeneratePool()">生成号码</button>
-                                <button class="btn-sm danger" onclick="onResetAll()">重置全部</button>
+                                <button class="btn-sm danger" onclick="onResetAll()">重置全部（需口令）</button>
                             </div>
                         </div>
 
@@ -777,7 +772,7 @@
 
                         <div style="display: flex; justify-content: space-between; margin-top: 18px;">
                             <button class="btn-sm" onclick="goToStep(2)">⬅ 返回修改记录</button>
-                            <button class="btn-sm danger" onclick="onResetAll()">🔄 重置整场活动</button>
+                            <button class="btn-sm danger" onclick="onResetAll()">🔄 重置整场活动（需口令）</button>
                         </div>
                     </div>
                 </div>
@@ -860,8 +855,9 @@
         // 主持人保护口令（不展示在界面中，防止泄露）
         const HOST_SECRET_PASSWORD = "2027";
 
-        // 图片删除保护口令
-        const PHOTO_DELETE_PASSWORD = "2018";
+        // 所有重置操作与图片删除的统一保护口令
+        const RESET_PASSWORD = "2018";
+        const PHOTO_DELETE_PASSWORD = RESET_PASSWORD;
 
         // 内置手机端轻松小互动题库
         const PERSONAL_ACTIVITIES = [
@@ -924,8 +920,12 @@
         let cloudPushPromise = null;
         let cloudPollingInterval = null;
         let cloudPollInFlight = false;
+        let cloudPollQueued = false;
         let lastCloudSyncAt = 0;
         let isBootstrapping = true;
+        const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const CLOUD_POLL_INTERVAL_MS = IS_IOS_DEVICE ? 1000 : 2000;
         const DEVICE_ID = getOrCreateDeviceId();
 
         function getOrCreateDeviceId() {
@@ -1262,7 +1262,11 @@
         }
 
         async function syncFromCloud(options = {}) {
-            if (!supabaseClient || cloudPollInFlight) return false;
+            if (!supabaseClient) return false;
+            if (cloudPollInFlight) {
+                cloudPollQueued = true;
+                return false;
+            }
             cloudPollInFlight = true;
             try {
                 if (getPendingCloudState()) {
@@ -1282,7 +1286,7 @@
                 }
 
                 lastCloudSyncAt = Date.now();
-                setCloudStatus(true, "Supabase 云端已连通 · 3 秒内自动对齐");
+                setCloudStatus(true, "Supabase 云端已连通 · 自动保持同步");
                 return true;
             } catch (error) {
                 console.warn("Supabase pull failed:", error);
@@ -1290,6 +1294,10 @@
                 return false;
             } finally {
                 cloudPollInFlight = false;
+                if (cloudPollQueued) {
+                    cloudPollQueued = false;
+                    setTimeout(() => syncFromCloud(), 0);
+                }
             }
         }
 
@@ -1297,7 +1305,7 @@
             if (cloudPollingInterval) return;
             cloudPollingInterval = setInterval(() => {
                 syncFromCloud();
-            }, 3000);
+            }, CLOUD_POLL_INTERVAL_MS);
         }
 
         async function initSupabase() {
@@ -1445,13 +1453,6 @@
             if (btn) {
                 btn.disabled = false;
                 btn.innerText = '🎁 抽取我的专属盲盒编号';
-            }
-        }
-
-        function resetMyTicketOnly() {
-            if (confirm("确定要重置你在本机上抽中的号码吗？")) {
-                clearMyTicketForNewEvent();
-                renderAll();
             }
         }
 
@@ -2032,6 +2033,11 @@
         }
 
         async function onResetAll() {
+            const resetPassword = prompt("🔐 请输入整场重置口令：");
+            if (resetPassword !== RESET_PASSWORD) {
+                alert("口令错误，无法重置活动！");
+                return;
+            }
             if (!confirm("确定要彻底重置整场活动与所有内容（包括全部已抽号码、留言与相册照片）吗？")) return;
 
             clearMyTicketForNewEvent();
@@ -2047,7 +2053,7 @@
             updateVersionDisplay("重置同步中");
             const synced = await flushPendingCloudState();
             if (synced) {
-                setCloudStatus(true, "整场重置已同步云端 · 其他设备将在 3 秒内刷新");
+                setCloudStatus(true, "整场重置已同步云端 · 其他设备正在自动刷新");
                 updateVersionDisplay("重置已同步");
                 setTimeout(() => location.reload(), 550);
             } else {
@@ -2282,6 +2288,8 @@
                 }
             });
 
+            window.addEventListener('pageshow', () => syncFromCloud());
+            window.addEventListener('focus', () => syncFromCloud());
             window.addEventListener('online', () => syncFromCloud());
             renderAll();
             isBootstrapping = false;

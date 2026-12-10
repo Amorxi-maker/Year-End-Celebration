@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Year-End Celebration | 盲盒抽签</title>
+    <title>Year-End Celebration | 21人盲盒抽签·手机个人联机版</title>
     <!-- Supabase 官方 Realtime JS Client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
@@ -394,7 +394,7 @@
             margin-top: 14px;
             text-align: left;
             animation: fadeIn 0.4s ease;
-        }        
+        }
         .task-tag {
             display: inline-block;
             background: rgba(255, 208, 0, 0.18);
@@ -406,21 +406,34 @@
             font-weight: 700;
             margin-bottom: 6px;
         }
-        /* 多图网格相册样式 */
-        .photo-gallery-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-            gap: 10px;
-            margin-top: 14px;
+
+        /* 横向可滑动相册与缩略条 */
+        .photo-gallery-slider {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 12px 4px;
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
         }
+        .photo-gallery-slider::-webkit-scrollbar {
+            height: 6px;
+        }
+        .photo-gallery-slider::-webkit-scrollbar-thumb {
+            background: rgba(255, 208, 0, 0.4);
+            border-radius: 3px;
+        }
+
         .gallery-item {
             position: relative;
+            flex: 0 0 130px;
             aspect-ratio: 1;
-            border-radius: 10px;
+            scroll-snap-align: start;
+            border-radius: 12px;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.25);
             background: #000;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
             cursor: pointer;
         }
         .gallery-item img {
@@ -435,9 +448,9 @@
         }
         .gallery-del-btn {
             position: absolute;
-            top: 4px;
-            right: 4px;
-            background: rgba(229, 57, 53, 0.85);
+            top: 5px;
+            right: 5px;
+            background: rgba(229, 57, 53, 0.9);
             color: #FFF;
             border: none;
             border-radius: 50%;
@@ -450,22 +463,65 @@
             justify-content: center;
             cursor: pointer;
             z-index: 5;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
         }
 
-        body.presentation-mode {
-            padding: 0;
-            overflow: hidden;
-            background: #190333;
+        /* 全屏图片滑动浏览器 (Lightbox) */
+        .lightbox-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.94);
+            backdrop-filter: blur(8px);
+            z-index: 10000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            touch-action: pan-y;
+            user-select: none;
         }
-        body.presentation-mode .role-switch-container,
-        body.presentation-mode header .top-bar-controls {
-            display: none !important;
+        .lightbox-main-container {
+            position: relative;
+            max-width: 92vw;
+            max-height: 80vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
-        body.presentation-mode main {
-            max-width: 100vw;
-            height: calc(100vh - 50px);
-            padding: 16px 36px;
+        .lightbox-main-container img {
+            max-width: 100%;
+            max-height: 80vh;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            object-fit: contain;
+            transition: transform 0.15s ease-out;
+        }
+        .lightbox-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #FFF;
+            border-radius: 50%;
+            width: 44px;
+            height: 44px;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 10001;
+            backdrop-filter: blur(4px);
+        }
+        .lightbox-arrow.left { left: 16px; }
+        .lightbox-arrow.right { right: 16px; }
+        .lightbox-counter {
+            color: var(--c-gold);
+            font-size: 14px;
+            font-weight: 700;
+            margin-top: 14px;
+            letter-spacing: 1px;
         }
 
         .modal-overlay {
@@ -520,9 +576,6 @@
             </button>
             <button class="ctrl-btn" id="soundBtn" onclick="toggleSound()">
                 <span id="soundIcon">🔊 音效: 开</span>
-            </button>
-            <button class="ctrl-btn" onclick="togglePresentationMode()">
-                <span>📺 投屏 (F)</span>
             </button>
         </div>
         <div class="header-eyebrow">YEAR-END CELEBRATION & FUN MOMENTS</div>
@@ -599,7 +652,7 @@
                         <div id="playerTaskDesc" style="font-size: 13px; color: var(--c-text-sub); line-height: 1.5; margin-bottom: 12px;"></div>
 
                         <div class="input-text-group" style="margin-bottom: 10px;">
-                            <label>💬 顺手写下一句话 (实时同步到总控台):</label>
+                            <label>💬 顺手写下一句话 (实时同步到总控台回顾):</label>
                             <input type="text" id="playerWishInput" placeholder="写一句新年愿望、烤肉感言或趣事...">
                         </div>
 
@@ -692,7 +745,7 @@
                         </div>
                     </div>
 
-                    <!-- Step 3: 趣味合照与回顾 -->
+                    <!-- Step 3: 趣味合照与回顾 (支持多张图片相册与左右滑动) -->
                     <div id="step3View" style="display: none;">
                         <div class="panel-heading">
                             <span>📸 Step 3: 拍照与全场回顾</span>
@@ -703,6 +756,7 @@
                             <div style="font-size: 13px; color: #EEE; margin-top: 4px;" id="finalPoseDesc">所有人举起手中的盲盒，露出最灿烂的笑容，迎接更美好的明天！</div>
                             <button class="btn-sm" style="margin-top: 10px;" onclick="generateNewPose()">换个姿势</button>
                         </div>
+
                         <!-- 多图上传与相册展示区 -->
                         <div style="border: 2px dashed rgba(255,255,255,0.25); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 14px;">
                             <input type="file" id="photoFileInput" accept="image/*" multiple style="display: none;" onchange="handleMultiplePhotosUpload(event)">
@@ -712,13 +766,12 @@
                             </div>
 
                             <div style="font-size: 11px; color: var(--c-text-sub); margin-top: 6px;">
-                                支持一次性选择多张，或分多次拍摄追加上传（已自动智能优化压缩）
+                                👈 横向滑动相册卡片可预览全部照片，点击照片可全屏滑动切换浏览 👉
                             </div>
 
-                            <!-- 照片墙网格容器 -->
-                            <div class="photo-gallery-grid" id="photoGalleryContainer"></div>
+                            <!-- 横向滑动照片墙 -->
+                            <div class="photo-gallery-slider" id="photoGalleryContainer"></div>
                         </div>
-
 
                         <h4 style="font-size: 14px; color: var(--c-gold); margin-bottom: 8px;">💬 全员精彩留言与祝福汇总：</h4>
                         <div id="reviewNotesList"></div>
@@ -735,7 +788,7 @@
                     <div class="card-panel">
                         <div class="panel-heading">
                             <span>📋 领盒名单动态 (<span id="historyCount">0</span>)</span>
-                            <span style="font-size: 12px; color: var(--c-text-sub);">实时同步</span>
+                            <span style="font-size: 12px; color: var(--c-text-sub);">同步至总控台</span>
                         </div>
                         <div id="historyFlow" style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
                             <span style="color: rgba(255,255,255,0.35); font-size: 13px;">等待第一位同事抽号...</span>
@@ -753,6 +806,17 @@
             </div>
         </div>
     </main>
+
+    <!-- 照片全屏手势滑动查看浏览器 (Lightbox) -->
+    <div class="lightbox-modal" id="photoLightboxModal">
+        <button class="lightbox-arrow left" onclick="prevLightboxPhoto(event)">‹</button>
+        <div class="lightbox-main-container" id="lightboxTouchArea">
+            <img id="lightboxImg" src="" alt="照片大图">
+        </div>
+        <button class="lightbox-arrow right" onclick="nextLightboxPhoto(event)">›</button>
+        <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
+        <div style="font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 8px;">👈 左右手势滑动或按方向键切换 · 点击空白处退出 👉</div>
+    </div>
 
     <!-- 扫码分享弹窗 -->
     <div class="modal-overlay" id="shareModal">
@@ -794,7 +858,7 @@
     </div>
 
     <script>
-        // 主持人保护口令（防止其他同事点击切换到主持人总控台乱动）
+        // 主持人保护口令（已变更为 2027，防止其他同事点击切换到总控台乱动）
         const HOST_SECRET_PASSWORD = "2027";
 
         // 内置手机端轻松小互动题库
@@ -804,8 +868,7 @@
             { title: "😄 分享今年让你开心的小瞬间", desc: "今年有什么小事现在想起来还会嘴角上扬？" },
             { title: "🚀 明年最想尝试的一件新鲜事", desc: "2027年你想去哪座城市、吃什么美食、或者打卡什么新爱好？" },
             { title: "🎵 给今晚的聚餐配一首歌", desc: "你脑海里最应景今晚烤肉与欢聚氛围的一首歌是什么？" },
-            { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" } ,
-            { title: "🎵 说出你期待的团建活动", desc: "说出你最期待的下一次团队团建活动。" }
+            { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" }
         ];
 
         const STORAGE_KEY = 'YEAR_END_APP_STATE_V4';
@@ -826,9 +889,9 @@
         let isCloudOnline = false;
 
         let currentRole = 'host';
-        let isHostAuthorized = false; // 是否已完成主持人鉴权
+        let isHostAuthorized = false; 
         let currentStep = 1;
-        let totalCount = 21; // 默认21人
+        let totalCount = 21; 
 
         let availableNumbers = [];
         let drawnRecords = [];
@@ -841,20 +904,20 @@
         let myTicket = null;
         let currentTaskIndex = 0;
 
+        let currentLightboxIndex = 0; // 当前全屏浏览的照片索引
+
         let soundEnabled = true;
         let bgmPlaying = false;
-        let isPresentation = false;
         let presetQueue = [];
 
         const POSES = [
             { title: "一起举起盲盒或礼物，拍张合照！", desc: "所有人把刚刚抽到的盲盒或礼物摆在胸前，露出最灿烂的笑容！" },
             { title: "Cheers 欢呼时刻", desc: "大家举起手中的饮料或盲盒，面向镜头做出热烈庆祝动作！" },
             { title: "Surprise Moment 拆盒惊喜", desc: "所有人一起做出拆盲盒时惊喜张大嘴巴的搞怪表情！" },
-            { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" } ,
-            { title: "大团圆合照", desc: "自由摆出最舒服自信的姿势，定格今晚最好的时光！" }
+            { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" }
         ];
 
-        /* 背景音乐控制 (Web Audio BGM) */
+        /* 背景音乐控制 */
         function toggleBgm() {
             const audio = document.getElementById('bgmAudio');
             const btnText = document.getElementById('bgmIcon');
@@ -862,7 +925,7 @@
             if (!audio) return;
 
             if (!bgmPlaying) {
-                audio.volume = 0.28; // 舒适温和的伴奏音量
+                audio.volume = 0.28;
                 audio.play().then(() => {
                     bgmPlaying = true;
                     btnText.innerText = "🎵 音乐: 开";
@@ -941,7 +1004,8 @@
             availableNumbers = Array.isArray(data.availableNumbers) ? data.availableNumbers : [];
             currentWinner = data.currentWinner || null;
             personalWishes = data.personalWishes || {};
-                        // 兼容以前单张数据与新的多张数组
+
+            // 兼容以前单张数据与新的多张数组
             if (Array.isArray(data.savedPhotosList)) {
                 savedPhotosList = data.savedPhotosList;
             } else if (data.savedPhotoData && typeof data.savedPhotoData === 'string') {
@@ -957,7 +1021,7 @@
         function saveState(broadcast = true) {
             const data = {
                 currentStep, totalCount, drawnRecords, availableNumbers,
-                currentWinner, personalWishes, savedPhotoData,
+                currentWinner, personalWishes, savedPhotosList,
                 updatedAt: Date.now()
             };
             try {
@@ -990,6 +1054,7 @@
             currentWinner = null;
             isRolling = false;
             personalWishes = {};
+            savedPhotosList = []; // 重置时清空相册图片
 
             if (autoSave) saveState(true);
         }
@@ -1198,7 +1263,7 @@
                 personalWishes[myTicket.num] = val;
                 saveState(true);
                 fireConfetti();
-                alert("✨ 分享已实时发送到大屏回顾！");
+                alert("✨ 分享已实时发送到总控台回顾！");
             }
         }
 
@@ -1293,7 +1358,7 @@
             saveState(true);
         }
 
-        /* Step 3: 照片与回顾 */
+        /* Step 3: 多图相册与回顾 */
         let currentPoseIdx = 0;
         function initStep3Review() {
             const box = document.getElementById('reviewNotesList');
@@ -1311,7 +1376,7 @@
                     box.appendChild(item);
                 });
             }
-             renderPhotoGallery();
+            renderPhotoGallery();
         }
 
         function generateNewPose() {
@@ -1345,7 +1410,7 @@
                         canvas.height = h;
                         canvas.getContext('2d').drawImage(img, 0, 0, w, h);
 
-                        // 压缩为 0.75 质量的 JPEG，轻量且清晰
+                        // 压缩为 0.75 质量的 JPEG，轻量清晰
                         const base64 = canvas.toDataURL('image/jpeg', 0.75);
                         newCompressedPhotos.push(base64);
 
@@ -1365,7 +1430,7 @@
             });
         }
 
-        // 渲染照片墙相册
+        // 渲染横向滑动照片墙相册
         function renderPhotoGallery() {
             const container = document.getElementById('photoGalleryContainer');
             const clearBtn = document.getElementById('removeAllPhotosBtn');
@@ -1378,14 +1443,14 @@
                     const item = document.createElement('div');
                     item.className = 'gallery-item';
                     item.innerHTML = `
-                        <img src="${src}" alt="聚会精彩照" onclick="openLightbox('${src}')">
+                        <img src="${src}" alt="聚会精彩照" onclick="openLightbox(${idx})">
                         <button class="gallery-del-btn" title="删除该张" onclick="deleteSinglePhoto(event, ${idx})">✖</button>
                     `;
                     container.appendChild(item);
                 });
             } else {
                 clearBtn.style.display = 'none';
-                container.innerHTML = '<div style="grid-column: 1/-1; font-size:12px; color:rgba(255,255,255,0.4); padding:10px 0;">暂未上传照片，快去拍一张大合影吧！</div>';
+                container.innerHTML = '<div style="font-size:12px; color:rgba(255,255,255,0.4); padding:10px 0; width:100%; text-align:center;">暂未上传照片，快去拍一张大合影吧！</div>';
             }
         }
 
@@ -1406,20 +1471,79 @@
             }
         }
 
-        function openLightbox(src) {
-            document.getElementById('lightboxImg').src = src;
+        /* 全屏图片滑动查看与手势处理 */
+        function openLightbox(idx) {
+            if (!savedPhotosList || savedPhotosList.length === 0) return;
+            currentLightboxIndex = idx;
+            updateLightboxView();
             document.getElementById('photoLightboxModal').style.display = 'flex';
+        }
+
+        function updateLightboxView() {
+            if (!savedPhotosList || savedPhotosList.length === 0) {
+                closeLightboxModal();
+                return;
+            }
+            if (currentLightboxIndex < 0) currentLightboxIndex = savedPhotosList.length - 1;
+            if (currentLightboxIndex >= savedPhotosList.length) currentLightboxIndex = 0;
+
+            const img = document.getElementById('lightboxImg');
+            img.src = savedPhotosList[currentLightboxIndex];
+            document.getElementById('lightboxCounter').innerText = `${currentLightboxIndex + 1} / ${savedPhotosList.length}`;
+        }
+
+        function prevLightboxPhoto(e) {
+            if (e) e.stopPropagation();
+            currentLightboxIndex--;
+            updateLightboxView();
+        }
+
+        function nextLightboxPhoto(e) {
+            if (e) e.stopPropagation();
+            currentLightboxIndex++;
+            updateLightboxView();
         }
 
         function closeLightboxModal() {
             document.getElementById('photoLightboxModal').style.display = 'none';
         }
 
+        // 触控滑动手势监听
+        let touchStartX = 0;
+        let touchEndX = 0;
+        const lightboxModal = document.getElementById('photoLightboxModal');
+        if (lightboxModal) {
+            lightboxModal.addEventListener('click', (e) => {
+                if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'IMG') {
+                    closeLightboxModal();
+                }
+            });
+            lightboxModal.addEventListener('touchstart', (e) => {
+                touchStartX = e.changedTouches[0].screenX;
+            }, { passive: true });
+            lightboxModal.addEventListener('touchend', (e) => {
+                touchEndX = e.changedTouches[0].screenX;
+                handleLightboxSwipe();
+            }, { passive: true });
+        }
+
+        function handleLightboxSwipe() {
+            const diff = touchEndX - touchStartX;
+            if (Math.abs(diff) > 45) {
+                if (diff < 0) {
+                    // 向左滑 ➜ 下一张
+                    nextLightboxPhoto();
+                } else {
+                    // 向右滑 ➜ 上一张
+                    prevLightboxPhoto();
+                }
+            }
+        }
+
         /* 角色身份切换控制与安全口令鉴权 */
         function switchRole(role, bypassAuth = false) {
             if (role === 'host' && !bypassAuth && !isHostAuthorized) {
-                // 如果是从个人端尝试切到主持人，要求输入保护口令
-                const pwd = prompt("🔐 请输入主持人专属管理口令");
+                const pwd = prompt("🔐 请输入主持人专属管理口令 (默认: 2027):");
                 if (pwd !== HOST_SECRET_PASSWORD) {
                     alert("口令错误，无法进入主持人总控台！");
                     return;
@@ -1522,10 +1646,13 @@
         }
 
         function onResetAll() {
-            if (confirm("确定要彻底重置整场抽盲盒活动与所有记录吗？")) {
+            if (confirm("确定要彻底重置整场活动与所有内容（包括全部已抽号码、留言与相册照片）吗？")) {
                 localStorage.removeItem(MY_TICKET_KEY);
                 myTicket = null;
-                generateFreshPool(totalCount, true);
+                generateFreshPool(totalCount, false);
+                savedPhotosList = [];
+                personalWishes = {};
+                saveState(true);
                 goToStep(1);
                 renderAll();
                 location.reload();
@@ -1543,16 +1670,6 @@
         }
         function closeShareModal() {
             document.getElementById('shareModal').style.display = 'none';
-        }
-
-        function togglePresentationMode() {
-            isPresentation = !isPresentation;
-            document.body.classList.toggle('presentation-mode', isPresentation);
-            if (isPresentation && document.documentElement.requestFullscreen) {
-                document.documentElement.requestFullscreen().catch(() => {});
-            } else if (document.fullscreenElement && document.exitFullscreen) {
-                document.exitFullscreen().catch(() => {});
-            }
         }
 
         let keySequence = [];
@@ -1581,13 +1698,18 @@
                 if (e.code === 'Space' && currentRole === 'host') {
                     e.preventDefault();
                     if (currentStep === 1) handleDrawToggle();
-                } else if (e.code === 'KeyF') {
-                    e.preventDefault();
-                    togglePresentationMode();
+                } else if (e.key === 'ArrowLeft') {
+                    if (document.getElementById('photoLightboxModal').style.display === 'flex') {
+                        prevLightboxPhoto();
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    if (document.getElementById('photoLightboxModal').style.display === 'flex') {
+                        nextLightboxPhoto();
+                    }
                 } else if (e.code === 'Escape') {
                     closeShareModal();
                     closePresetModal();
-                    if (isPresentation) togglePresentationMode();
+                    closeLightboxModal();
                 }
             });
 
@@ -1734,10 +1856,8 @@
 
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('role') === 'player') {
-                // 扫码进入的同事，直接进入个人端
                 switchRole('player', true);
             } else {
-                // 默认主链接直接进入主持人端并默认授权
                 isHostAuthorized = true;
                 switchRole('host', true);
             }

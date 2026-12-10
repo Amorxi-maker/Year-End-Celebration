@@ -1,1576 +1,1194 @@
-```
+```html
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Year-End Celebration | 盲盒抽签·手机个人联机版</title>
-    <!-- Supabase 官方 Realtime JS Client -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🎄 Year-End Celebration | 盲盒抽签与精彩回顾</title>
+    <!-- 引入 Supabase 官方 SDK 与 Canvas 节日彩纸库 -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- 二维码生成库 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+
     <style>
         :root {
-            --bg-deep: #2A084E;
-            --bg-gradient: radial-gradient(circle at 50% 15%, #4D148C 0%, #2A084E 60%, #150228 100%);
-            --c-white: #FFFFFF;
-            --c-text-sub: #D7C6EB;
-            --c-orange: #FF6600;
-            --c-gold: #FFD000;
-            --c-green: #2E7D32;
-            --c-card-bg: rgba(255, 255, 255, 0.08);
-            --c-card-border: rgba(255, 255, 255, 0.16);
-            --safe-bottom: env(safe-area-inset-bottom, 0px);
-            --safe-top: env(safe-area-inset-top, 0px);
+            --c-primary: #4D148C;     /* FedEx 经典高质感深紫 */
+            --c-primary-light: #6A1B9A;
+            --c-accent: #FF6600;      /* 暖橙活力金 */
+            --c-accent-hover: #E65C00;
+            --c-gold: #FFD700;
+            --c-bg: #120324;
+            --c-card-bg: rgba(40, 10, 75, 0.75);
+            --c-border: rgba(255, 255, 255, 0.15);
+            --c-text-main: #FFFFFF;
+            --c-text-sub: #D1C4E9;
+            --c-success: #00E676;
+            --c-danger: #FF5252;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
         }
 
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
+            user-select: none;
             -webkit-tap-highlight-color: transparent;
         }
 
         body {
-            background: var(--bg-gradient);
-            color: var(--c-white);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            font-family: var(--font-family);
+            background: radial-gradient(circle at 50% 20%, #2A0845 0%, #120324 100%);
+            color: var(--c-text-main);
             min-height: 100vh;
-            min-height: 100dvh;
             display: flex;
             flex-direction: column;
             overflow-x: hidden;
-            position: relative;
-            padding-bottom: var(--safe-bottom);
+            font-size: 14px;
         }
 
-        #particleCanvas, #confettiCanvas {
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            pointer-events: none !important;
-            user-select: none;
-        }
-        #particleCanvas { z-index: 1; }
-        #confettiCanvas { z-index: 9999; }
-
+        /* 顶部导航与状态栏 */
         header {
-            position: relative;
-            z-index: 10;
-            padding: calc(14px + var(--safe-top)) 20px 6px;
-            text-align: center;
-            user-select: none;
-        }
-
-        .header-eyebrow {
-            display: inline-block;
-            color: var(--c-gold);
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 3px;
-            opacity: 0.9;
-        }
-
-        .header-title {
-            font-size: clamp(22px, 4.5vw, 34px);
-            font-weight: 800;
-            color: #FFFFFF;
-            letter-spacing: -0.5px;
-            line-height: 1.2;
-            cursor: pointer;
-        }
-
-        .header-subtitle {
-            font-size: clamp(12px, 2.2vw, 14px);
-            color: var(--c-text-sub);
-            margin-top: 4px;
-            font-weight: 500;
-        }
-
-        .top-bar-controls {
-            position: absolute;
-            top: calc(12px + var(--safe-top));
-            right: 14px;
-            display: flex;
-            gap: 6px;
-            z-index: 20;
-        }
-
-        .ctrl-btn {
-            background: rgba(255, 255, 255, 0.12);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            color: #FFF;
-            border-radius: 16px;
-            padding: 4px 10px;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-            backdrop-filter: blur(8px);
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            transition: all 0.2s ease;
-            min-height: 28px;
-        }
-        .ctrl-btn:hover {
-            background: rgba(255, 255, 255, 0.22);
-            border-color: var(--c-gold);
-        }
-        .ctrl-btn.active {
-            background: var(--c-orange);
-            border-color: var(--c-gold);
-            color: #FFF;
-        }
-
-        .online-status-bar {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            font-size: 12px;
-            color: var(--c-text-sub);
-            margin: 6px auto 8px;
-            z-index: 10;
-        }
-        .status-dot {
-            width: 8px; height: 8px;
-            border-radius: 50%;
-            background: #4CAF50;
-            box-shadow: 0 0 8px #4CAF50;
-            display: inline-block;
-        }
-        .status-dot.cloud {
-            background: #00E5FF;
-            box-shadow: 0 0 10px #00E5FF;
-        }
-
-        /* 身份切换栏 */
-        .role-switch-container {
-            max-width: 480px;
-            width: calc(100% - 32px);
-            margin: 0 auto 12px;
-            padding: 4px;
-            background: rgba(0, 0, 0, 0.35);
-            border: 1.5px solid rgba(255, 208, 0, 0.3);
-            border-radius: 24px;
-            display: flex;
-            z-index: 100;
-            position: relative;
-        }
-        .role-btn {
-            flex: 1;
-            padding: 9px 12px;
-            border-radius: 20px;
-            background: transparent;
-            border: none;
-            color: var(--c-text-sub);
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: 0.2s;
-            text-align: center;
-        }
-        .role-btn.active {
-            background: var(--c-orange);
-            color: #FFF;
-            box-shadow: 0 2px 10px rgba(255, 102, 0, 0.5);
-        }
-
-        .stepper-nav {
-            position: relative;
-            z-index: 10;
-            max-width: 900px;
-            width: 100%;
-            margin: 0 auto 14px;
-            padding: 0 16px;
+            background: rgba(18, 3, 36, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--c-border);
+            padding: 10px 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .brand-title {
+            font-size: 17px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+        }
+
+        .brand-title span.badge {
+            font-size: 10px;
+            background: linear-gradient(135deg, var(--c-accent), #FF8C00);
+            color: #FFF;
+            padding: 2px 7px;
+            border-radius: 12px;
+            font-weight: 700;
+        }
+
+        .nav-controls {
+            display: flex;
+            align-items: center;
             gap: 8px;
         }
 
-        .step-node {
-            flex: 1;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 10px;
-            padding: 8px 6px;
-            text-align: center;
+        .nav-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--c-border);
+            color: var(--c-text-main);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s;
-            user-select: none;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 5px;
         }
-        .step-node .step-num {
-            font-size: 10px;
-            color: var(--c-text-sub);
-            display: block;
-            margin-bottom: 2px;
+
+        .nav-btn:hover, .nav-btn.active {
+            background: var(--c-accent);
+            border-color: var(--c-accent);
+            color: #FFF;
         }
-        .step-node .step-name {
+
+        /* 主体布局 */
+        main {
+            flex: 1;
+            max-width: 1280px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* 云端同步指示条 */
+        .sync-banner {
+            background: rgba(0, 230, 118, 0.1);
+            border: 1px solid rgba(0, 230, 118, 0.3);
+            border-radius: 10px;
+            padding: 6px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--c-success);
+        }
+
+        .sync-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--c-success);
+            display: inline-block;
+            box-shadow: 0 0 8px var(--c-success);
+            animation: pulse 1.8s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.9); opacity: 0.7; }
+            50% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(0.9); opacity: 0.7; }
+        }
+
+        /* 主持人步骤导向栏 */
+        .steps-bar {
+            display: flex;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 12px;
+            padding: 4px;
+            gap: 4px;
+        }
+
+        .step-tab {
+            flex: 1;
+            text-align: center;
+            padding: 8px 6px;
+            border-radius: 8px;
             font-size: 12px;
             font-weight: 700;
-            color: rgba(255, 255, 255, 0.7);
-            white-space: nowrap;
+            color: var(--c-text-sub);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
         }
-        .step-node.active {
-            background: rgba(255, 102, 0, 0.25);
-            border-color: var(--c-orange);
-            box-shadow: 0 0 12px rgba(255, 102, 0, 0.35);
-        }
-        .step-node.active .step-name { color: var(--c-gold); }
 
-        main {
-            position: relative;
-            z-index: 10;
-            flex: 1;
+        .step-tab.active {
+            background: var(--c-primary-light);
+            color: #FFF;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        /* 视窗容器 */
+        .view-panel {
+            display: none;
             width: 100%;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 4px 16px 20px;
         }
 
-        .split-layout {
+        .view-panel.active {
+            display: block;
+        }
+
+        /* 左右双栏结构 (针对宽屏桌面优化) */
+        .host-grid {
             display: grid;
             grid-template-columns: 1fr;
-            gap: 16px;
-            width: 100%;
-            align-items: start;
+            gap: 14px;
         }
-        @media (min-width: 880px) {
-            .split-layout {
-                grid-template-columns: 1.15fr 0.85fr;
-                gap: 20px;
+
+        @media (min-width: 860px) {
+            .host-grid {
+                grid-template-columns: 380px 1fr;
             }
         }
 
-        .card-panel {
+        /* 通用卡片容器 */
+        .card {
             background: var(--c-card-bg);
-            border: 1px solid var(--c-card-border);
-            border-radius: 18px;
-            padding: 20px;
-            backdrop-filter: blur(12px);
+            border: 1px solid var(--c-border);
+            border-radius: 16px;
+            padding: 16px;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
         }
 
-        .panel-heading {
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--c-gold);
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            font-size: 15px;
-            font-weight: 700;
-            color: #FFFFFF;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-            padding-bottom: 10px;
-            margin-bottom: 14px;
+            gap: 6px;
         }
 
-        .my-ticket-card {
-            background: linear-gradient(135deg, rgba(255, 102, 0, 0.2) 0%, rgba(77, 20, 140, 0.4) 100%);
-            border: 1.5px solid var(--c-gold);
+        /* 核心盲盒数字大展示窗 */
+        .number-stage {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.2) 100%);
+            border: 2px dashed rgba(255, 215, 0, 0.35);
             border-radius: 20px;
             padding: 24px 16px;
             text-align: center;
-            margin-bottom: 16px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
-        }
-        .my-number-display {
-            font-size: clamp(84px, 22vw, 130px);
-            font-weight: 900;
-            color: var(--c-gold);
-            line-height: 1;
-            margin: 10px 0;
-            text-shadow: 0 0 25px rgba(255, 208, 0, 0.5);
-            font-variant-numeric: tabular-nums;
+            margin-bottom: 14px;
+            position: relative;
+            overflow: hidden;
         }
 
-        .input-text-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-bottom: 14px;
-            text-align: left;
-        }
-        .input-text-group label {
-            font-size: 12px;
+        .big-number {
+            font-size: 72px;
+            font-weight: 900;
+            line-height: 1;
             color: var(--c-gold);
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5), 0 4px 10px rgba(0,0,0,0.5);
+            letter-spacing: 2px;
+            transition: transform 0.1s;
+        }
+
+        .number-subtitle {
+            font-size: 13px;
+            color: var(--c-text-sub);
+            margin-top: 8px;
             font-weight: 600;
         }
-        .input-text-group input, .input-text-group textarea {
-            background: rgba(0, 0, 0, 0.35);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 10px;
-            color: #FFF;
-            padding: 10px 12px;
-            font-size: 15px;
-            outline: none;
-        }
-        .input-text-group input:focus, .input-text-group textarea:focus {
-            border-color: var(--c-gold);
-        }
 
-        .main-btn {
-            width: 100%;
-            background: linear-gradient(135deg, var(--c-orange) 0%, #E65100 100%);
+        /* 按钮与输入框 */
+        .btn-main {
+            background: linear-gradient(135deg, var(--c-accent), #FF8C00);
+            color: #FFF;
             border: none;
-            color: #FFFFFF;
-            border-radius: 14px;
-            padding: 14px 24px;
-            font-size: clamp(15px, 3.5vw, 18px);
+            border-radius: 12px;
+            padding: 12px 18px;
+            font-size: 15px;
             font-weight: 800;
             cursor: pointer;
+            width: 100%;
             box-shadow: 0 4px 15px rgba(255, 102, 0, 0.4);
             transition: all 0.2s ease;
-            min-height: 48px;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
         }
-        .main-btn:active { transform: scale(0.98); }
-        .main-btn:disabled {
-            background: rgba(255, 255, 255, 0.15) !important;
-            color: rgba(255, 255, 255, 0.4) !important;
-            box-shadow: none !important;
-            cursor: not-allowed;
+
+        .btn-main:active {
+            transform: scale(0.98);
         }
-        .btn-green { background: linear-gradient(135deg, #2E7D32 0%, #1B5E20 100%) !important; box-shadow: 0 4px 15px rgba(46, 125, 50, 0.4) !important; }
 
         .btn-sm {
-            background: rgba(255, 255, 255, 0.15);
-            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid var(--c-border);
             color: #FFF;
-            border-radius: 8px;
             padding: 6px 12px;
-            font-size: 12px;
+            border-radius: 8px;
+            font-size: 11px;
             font-weight: 600;
             cursor: pointer;
-            transition: 0.15s;
+            transition: all 0.2s;
         }
-        .btn-sm.active {
-            background: var(--c-orange);
-            border-color: var(--c-gold);
-            color: #FFF;
-        }
-        .btn-sm.danger { color: #FFA1AF; border-color: rgba(255, 100, 120, 0.4); }
 
-        .number-pool-matrix {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-            gap: 6px;
-            max-height: 240px;
-            overflow-y: auto;
-            padding: 4px 0;
+        .btn-sm:hover {
+            background: rgba(255, 255, 255, 0.2);
         }
-        .matrix-chip {
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 8px;
-            padding: 6px 0;
-            font-size: 13px;
-            font-weight: 700;
-            text-align: center;
+
+        .btn-sm.danger {
+            background: rgba(255, 82, 82, 0.2);
+            border-color: rgba(255, 82, 82, 0.4);
+            color: var(--c-danger);
+        }
+
+        input[type="text"], input[type="number"], textarea {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--c-border);
+            border-radius: 10px;
+            padding: 10px 12px;
             color: #FFF;
-            transition: 0.15s;
+            font-size: 14px;
+            width: 100%;
+            outline: none;
+            transition: border-color 0.2s;
         }
-        .matrix-chip.drawn {
+
+        input:focus, textarea:focus {
+            border-color: var(--c-accent);
+        }
+
+        /* 号码池矩阵 */
+        .matrix-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .matrix-item {
+            aspect-ratio: 1;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--c-border);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 14px;
+            color: #FFF;
+            transition: all 0.2s;
+        }
+
+        .matrix-item.drawn {
             background: rgba(0, 0, 0, 0.4);
-            color: rgba(255, 255, 255, 0.25);
             border-color: transparent;
+            color: rgba(255, 255, 255, 0.25);
             text-decoration: line-through;
         }
-        .matrix-chip.mine {
-            background: var(--c-orange);
+
+        .matrix-item.mine {
+            background: var(--c-accent);
             border-color: var(--c-gold);
             color: #FFF;
-            box-shadow: 0 0 12px rgba(255, 102, 0, 0.8);
-            transform: scale(1.08);
-            z-index: 2;
+            box-shadow: 0 0 12px var(--c-accent);
+            transform: scale(1.05);
         }
 
-        .personal-task-box {
-            background: rgba(0, 0, 0, 0.35);
-            border: 1.5px dashed var(--c-gold);
-            border-radius: 14px;
-            padding: 16px;
-            margin-top: 14px;
-            text-align: left;
-            animation: fadeIn 0.4s ease;
+        /* 动态列表卡片 */
+        .log-list {
+            max-height: 280px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-right: 4px;
         }
-        .task-tag {
-            display: inline-block;
-            background: rgba(255, 208, 0, 0.18);
-            color: var(--c-gold);
-            border: 1px solid var(--c-gold);
-            padding: 2px 8px;
+
+        .log-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+        }
+
+        .log-num {
+            background: var(--c-accent);
+            color: #FFF;
+            font-weight: 800;
+            padding: 2px 6px;
             border-radius: 6px;
             font-size: 11px;
-            font-weight: 700;
-            margin-bottom: 6px;
         }
 
-        /* 横向可滑动相册与缩略条 */
-        .photo-gallery-slider {
+        /* 手机个人端小任务区域 */
+        .player-task-card {
+            background: linear-gradient(135deg, rgba(77, 20, 140, 0.4) 0%, rgba(255, 102, 0, 0.15) 100%);
+            border: 1px solid rgba(255, 215, 0, 0.4);
+            border-radius: 16px;
+            padding: 16px;
+            margin-top: 14px;
+            text-align: center;
+            display: none;
+        }
+
+        .player-task-card.active {
+            display: block;
+            animation: fadeIn 0.4s ease;
+        }
+
+        /* Step 3: 照片滑动横向预览条 (Carousel) */
+        .gallery-carousel {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             overflow-x: auto;
-            padding: 12px 4px;
+            padding: 10px 4px;
             scroll-snap-type: x mandatory;
             -webkit-overflow-scrolling: touch;
         }
-        .photo-gallery-slider::-webkit-scrollbar {
+
+        .gallery-carousel::-webkit-scrollbar {
             height: 6px;
         }
-        .photo-gallery-slider::-webkit-scrollbar-thumb {
-            background: rgba(255, 208, 0, 0.4);
+
+        .gallery-carousel::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
             border-radius: 3px;
         }
 
-        .gallery-item {
-            position: relative;
-            flex: 0 0 130px;
+        .carousel-card {
+            flex: 0 0 140px;
             aspect-ratio: 1;
-            scroll-snap-align: start;
             border-radius: 12px;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.25);
+            position: relative;
+            scroll-snap-align: start;
+            border: 1px solid var(--c-border);
             background: #000;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
             cursor: pointer;
         }
-        .gallery-item img {
+
+        .carousel-card img {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            display: block;
-            transition: transform 0.2s ease;
         }
-        .gallery-item:hover img {
-            transform: scale(1.05);
-        }
-        .gallery-del-btn {
+
+        .carousel-card .del-btn {
             position: absolute;
-            top: 5px;
-            right: 5px;
-            background: rgba(229, 57, 53, 0.9);
+            top: 4px;
+            right: 4px;
+            background: rgba(255, 82, 82, 0.9);
             color: #FFF;
             border: none;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
-            width: 22px;
-            height: 22px;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 900;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            z-index: 5;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
         }
 
-        /* 全屏图片滑动浏览器 (Lightbox) */
+        /* 全屏大图滑动弹窗 (Lightbox) */
         .lightbox-modal {
-            display: none;
             position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.94);
-            backdrop-filter: blur(8px);
-            z-index: 10000;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            display: none;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            touch-action: pan-y;
-            user-select: none;
+            padding: 16px;
         }
-        .lightbox-main-container {
-            position: relative;
+
+        .lightbox-img-wrapper {
             max-width: 92vw;
             max-height: 80vh;
             display: flex;
             align-items: center;
             justify-content: center;
+            position: relative;
         }
-        .lightbox-main-container img {
+
+        .lightbox-img-wrapper img {
             max-width: 100%;
             max-height: 80vh;
-            border-radius: 12px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            border-radius: 8px;
             object-fit: contain;
-            transition: transform 0.15s ease-out;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.8);
         }
-        .lightbox-arrow {
+
+        .lightbox-nav-btn {
             position: absolute;
             top: 50%;
             transform: translateY(-50%);
-            background: rgba(255, 255, 255, 0.18);
-            border: 1px solid rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.2);
             color: #FFF;
+            border: none;
             border-radius: 50%;
             width: 44px;
             height: 44px;
             font-size: 20px;
+            cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            cursor: pointer;
-            z-index: 10001;
             backdrop-filter: blur(4px);
         }
-        .lightbox-arrow.left { left: 16px; }
-        .lightbox-arrow.right { right: 16px; }
+
+        .lightbox-nav-btn.prev { left: 10px; }
+        .lightbox-nav-btn.next { right: 10px; }
+
         .lightbox-counter {
-            color: var(--c-gold);
-            font-size: 14px;
-            font-weight: 700;
-            margin-top: 14px;
-            letter-spacing: 1px;
+            color: var(--c-text-sub);
+            font-size: 13px;
+            margin-top: 12px;
+            font-weight: 600;
         }
 
-        .modal-overlay {
-            display: none;
+        /* 隐藏弹窗 */
+        .modal-mask {
             position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(6px);
-            z-index: 10000;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 500;
+            display: none;
             align-items: center;
             justify-content: center;
             padding: 16px;
         }
-        .modal-box {
-            background: #250842;
-            border: 1px solid var(--c-gold);
-            border-radius: 20px;
-            padding: 24px;
-            max-width: 480px;
+
+        .modal-body {
+            background: var(--c-bg);
+            border: 1px solid var(--c-border);
+            border-radius: 16px;
             width: 100%;
-            text-align: left;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
-            max-height: 90vh;
-            overflow-y: auto;
+            max-width: 400px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
         }
 
-        .hidden { display: none !important; }
-
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(6px); }
+            from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
         }
     </style>
 </head>
 <body>
-    <canvas id="particleCanvas"></canvas>
-    <canvas id="confettiCanvas"></canvas>
 
-    <!-- 背景音乐：高可靠免防盗链圣诞音频源 -->
-    <audio id="bgmAudio" loop preload="auto" crossorigin="anonymous">
-        <source src="https://actions.google.com/sounds/v1/holidays/jingle_bells.ogg" type="audio/ogg">
-        <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" type="audio/mpeg">
-    </audio>
+    <!-- 圣诞轻快背景音乐 MP3 (直连高可用圣诞伴奏) -->
+    <audio id="bgmAudio" loop preload="auto" src="https://assets.mixkit.co/music/preview/mixkit-jingle-bells-xmas-tune-1088.mp3"></audio>
 
+    <!-- 顶部状态栏 -->
     <header>
-        <div class="top-bar-controls">
-            <!-- 独立背景音乐控制按钮 -->
-            <button class="ctrl-btn" id="bgmBtn" onclick="toggleBgm()">
-                <span id="bgmIcon">🎵 音乐: 关</span>
-            </button>
-            <button class="ctrl-btn" onclick="openShareModal()">
-                <span>📲 扫码抽盒</span>
-            </button>
-            <button class="ctrl-btn" id="soundBtn" onclick="toggleSound()">
-                <span id="soundIcon">🔊 音效: 开</span>
-            </button>
+        <div class="brand-title" id="mainBrandTitle" onclick="handleTitleClick()">
+            🎄 <span>Year-End</span>
+            <span class="badge">2026-2027</span>
         </div>
-        <div class="header-eyebrow">YEAR-END CELEBRATION & FUN MOMENTS</div>
-        <h1 class="header-title" id="appMainTitle" title="长按唤起隐秘控制台">Year-End Celebration</h1>
-        <div class="header-subtitle">抽一份惊喜，玩一个小挑战，拍一张好照片。</div>
-
-        <div class="online-status-bar">
-            <span class="status-dot" id="statusDot"></span>
-            <span id="onlineStatusText">连接就绪 (支持本地离线与云端双模运行)</span>
+        <div class="nav-controls">
+            <!-- 音乐开关 -->
+            <button class="nav-btn" id="bgmToggleBtn" onclick="toggleBGM()">🎵 音乐: 关</button>
+            <!-- 扫码弹窗 -->
+            <button class="nav-btn" onclick="openQrModal()">📲 扫码抽盒</button>
+            <!-- 身份切换按钮 -->
+            <button class="nav-btn active" id="roleSwitchBtn" onclick="toggleRoleSwitch()">👑 主持人总控台</button>
         </div>
     </header>
 
-    <!-- 顶部常驻身份切换栏 (主持人可在手机/电脑直接切换控制) -->
-    <div class="role-switch-container">
-        <button class="role-btn active" id="roleHostBtn" onclick="switchRole('host')">
-            👑 主持人总控台
-        </button>
-        <button class="role-btn" id="rolePlayerBtn" onclick="switchRole('player')">
-            📱 手机个人抽盒端
-        </button>
-    </div>
-
-    <!-- 主持人专属 3 步导航：Step 1/2/3 自由点击查看 -->
-    <nav class="stepper-nav" id="hostStepperNav">
-        <div class="step-node active" id="stepNode1" onclick="goToStep(1)">
-            <span class="step-num">Step 1</span>
-            <span class="step-name">🎁 抽号领盒</span>
-        </div>
-        <div class="step-node" id="stepNode2" onclick="goToStep(2)">
-            <span class="step-num">Step 2</span>
-            <span class="step-name">📝 每人一句</span>
-        </div>
-        <div class="step-node" id="stepNode3" onclick="goToStep(3)">
-            <span class="step-num">Step 3</span>
-            <span class="step-name">📸 拍照与回顾</span>
-        </div>
-    </nav>
-
     <main>
-        <!-- ================= VIEW A: 手机个人端 (无分组，纯个人抽签与趣味活动) ================= -->
-        <div id="playerView" class="hidden">
-            <div class="card-panel my-ticket-card">
-                <div style="font-size: 13px; font-weight: 700; color: var(--c-gold); letter-spacing: 1px;">
-                    YOUR LUCKY BLIND BOX
-                </div>
-                <div class="my-number-display" id="playerMyNumber">??</div>
-                <div id="playerStatusBadge" style="font-size: 14px; color: var(--c-text-sub); margin-bottom: 12px;">
-                    输入姓名/昵称，抽取专属盲盒编号
-                </div>
+        <!-- 云端实时同步状态 -->
+        <div class="sync-banner">
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <span class="sync-dot"></span>
+                <span id="syncStatusText">Supabase 实时云端已连通 · 跨手机自动同步</span>
+            </div>
+            <span id="roundTimeBadge" style="opacity: 0.8;">新局就绪</span>
+        </div>
 
-                <!-- 抽盒表单 -->
-                <div id="playerRegisterForm">
-                    <div class="input-text-group">
-                        <label>👤 你的姓名 / 昵称 (必填):</label>
-                        <input type="text" id="playerNameInput" placeholder="例如：Cecelia /Emily">
-                    </div>
-                    <button class="main-btn" id="playerDrawBtn" onclick="onPlayerDrawBlindBox()">
-                        🎁 抽取我的专属盲盒编号
-                    </button>
-                </div>
+        <!-- ======================= 👑 主持人总控端 ======================= -->
+        <div class="view-panel active" id="hostViewPanel">
+            <!-- 步骤导航条 -->
+            <div class="steps-bar">
+                <div class="step-tab active" id="stepTab1" onclick="switchHostStep(1)">1. 🎁 抽号领盒</div>
+                <div class="step-tab" id="stepTab2" onclick="switchHostStep(2)">2. 📝 每人一句</div>
+                <div class="step-tab" id="stepTab3" onclick="switchHostStep(3)">3. 📸 拍照与回顾</div>
+            </div>
 
-                <!-- 抽中后展示 -->
-                <div id="playerDrawnSuccessBox" style="display: none; padding-top: 8px;">
-                    <div style="background: rgba(0,0,0,0.3); border-radius: 12px; padding: 10px; margin-bottom: 12px;">
-                        <div style="font-size: 13px; color: var(--c-gold); font-weight: 700;">
-                            🎉 编号已锁定！请前往领盒处，领取贴有该编号的盲盒！
+            <!-- Host Step 1: 抽号领盒 -->
+            <div class="step-content" id="hostStep1Content" style="margin-top: 14px;">
+                <div class="host-grid">
+                    <!-- 左侧主控轮盘 -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="card-title">🎲 盲盒号码抽取</span>
+                            <span style="font-size: 11px; color: var(--c-text-sub);">默认 21 人</span>
+                        </div>
+
+                        <div class="number-stage">
+                            <div class="big-number" id="hostDisplayNum">??</div>
+                            <div class="number-subtitle" id="hostNumSub">等待开始抽取...</div>
+                        </div>
+
+                        <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                            <button class="btn-main" id="hostDrawBtn" onclick="hostTriggerRoll()">🎰 点击抽号 (按空格键)</button>
+                        </div>
+
+                        <!-- 参数设置与彻底重置 -->
+                        <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.2); padding: 8px 10px; border-radius: 10px; margin-top: 8px;">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <span style="font-size: 11px; color: var(--c-text-sub);">人数:</span>
+                                <input type="number" id="poolTotalInput" value="21" min="2" max="100" style="width: 54px; padding: 4px; font-size: 12px; text-align: center;">
+                                <button class="btn-sm" onclick="applyNewPoolTotal()">重设人数</button>
+                            </div>
+                            <button class="btn-sm danger" onclick="onResetAllEvent()">⚠️ 重置全部</button>
                         </div>
                     </div>
 
-                    <!-- 自动展示趣味小活动 -->
-                    <div class="personal-task-box" id="playerTaskArea">
-                        <div class="task-tag">🎲 抽盒专属趣味互动 (可选)</div>
-                        <div id="playerTaskTitle" style="font-size: 15px; font-weight: 800; color: #FFF; margin-bottom: 6px;"></div>
-                        <div id="playerTaskDesc" style="font-size: 13px; color: var(--c-text-sub); line-height: 1.5; margin-bottom: 12px;"></div>
-
-                        <div class="input-text-group" style="margin-bottom: 10px;">
-                            <label>💬 顺手写下一句话 (实时同步到总控台回顾):</label>
-                            <input type="text" id="playerWishInput" placeholder="写一句新年愿望、烤肉感言或趣事...">
+                    <!-- 右侧盲盒池与名单动态 -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="card-title">📦 盲盒号码池实时状态</span>
+                            <span id="poolDrawnCounter" style="font-size: 12px; font-weight: 700; color: var(--c-accent);">已抽: 0 / 21</span>
                         </div>
 
-                        <div style="display: flex; gap: 8px;">
-                            <button class="btn-sm" style="flex: 1;" onclick="rerollPlayerTask()">🎲 换一个</button>
-                            <button class="main-btn btn-green" style="flex: 2; min-height: 38px; padding: 6px 12px; font-size: 13px;" onclick="submitPlayerWish()">✨ 提交分享</button>
-                            <button class="btn-sm" style="flex: 1; opacity: 0.7;" onclick="skipPlayerTask()">跳过</button>
-                        </div>
-                    </div>
+                        <div class="matrix-grid" id="hostMatrixGrid"></div>
 
-                    <div style="margin-top: 14px;">
-                        <button class="btn-sm danger" style="width: 100%; opacity: 0.8;" onclick="resetMyTicketOnly()">
-                            🔄 重新抽取此号 (测试调试用)
-                        </button>
+                        <div style="margin-top: 18px;">
+                            <div style="font-size: 12px; font-weight: 700; color: var(--c-text-sub); margin-bottom: 8px;">📋 实时领盒记录动态</div>
+                            <div class="log-list" id="hostLogList">
+                                <div style="text-align: center; color: rgba(255,255,255,0.3); font-size: 11px; padding: 20px;">等待第一位同事扫码或抽号...</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 全场号码实时状态 -->
-            <div class="card-panel">
-                <div class="panel-heading">
-                    <span>🔢 全场号码实时状态</span>
-                    <span style="font-size: 12px; color: var(--c-text-sub);">橙金高亮为你的号码</span>
+            <!-- Host Step 2: 每人一句记录 -->
+            <div class="step-content" id="hostStep2Content" style="display: none; margin-top: 14px;">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">📝 每人一句 · 趣事与新年祝福实时汇总</span>
+                        <span style="font-size: 11px; color: var(--c-text-sub);">手机端提交后自动在此同步聚合</span>
+                    </div>
+                    <div id="wishesAggregateContainer" style="display: flex; flex-direction: column; gap: 10px;">
+                        <div style="text-align: center; color: rgba(255,255,255,0.4); padding: 30px;">暂无记录，同事在手机端写下一句话后将即时同步显示在此处...</div>
+                    </div>
                 </div>
-                <div class="number-pool-matrix" id="playerMatrixPreview"></div>
+            </div>
+
+            <!-- Host Step 3: 拍照与回顾 (多图滑动相册) -->
+            <div class="step-content" id="hostStep3Content" style="display: none; margin-top: 14px;">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">📸 精彩合影墙与年度回顾</span>
+                        <span style="font-size: 11px; color: var(--c-text-sub);">支持批量上传 / 滑动大图浏览</span>
+                    </div>
+
+                    <!-- 姿势灵感提示 -->
+                    <div style="background: rgba(255, 102, 0, 0.12); border: 1px solid rgba(255, 102, 0, 0.3); border-radius: 12px; padding: 12px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;">
+                        <div>
+                            <div style="font-weight: 800; color: var(--c-gold); font-size: 13px;">💡 拍照姿势灵感</div>
+                            <div id="poseInspirationText" style="font-size: 12px; color: var(--c-text-sub); margin-top: 2px;">大家一起举起手中的专属盲盒或礼物，露出灿烂笑容合影！</div>
+                        </div>
+                        <button class="btn-sm" onclick="randomizePoseInspiration()">🎲 换个姿势</button>
+                    </div>
+
+                    <!-- 多图上传与横向滑动相册 -->
+                    <div style="border: 2px dashed var(--c-border); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 14px;">
+                        <input type="file" id="photoMultiInput" accept="image/*" multiple style="display: none;" onchange="handlePhotosSelected(event)">
+                        <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                            <button class="btn-sm" onclick="document.getElementById('photoMultiInput').click()">📁 批量选择 / 拍摄上传照片</button>
+                            <button class="btn-sm danger" id="clearAllPhotosBtn" style="display: none;" onclick="requestClearAllPhotos()">清空相册</button>
+                        </div>
+                        <div style="font-size: 11px; color: var(--c-text-sub); margin-top: 6px;">支持一次选多张或多次追加，已开启 Canvas 智能微压缩</div>
+
+                        <!-- 横向可滑动照片条 -->
+                        <div class="gallery-carousel" id="photoCarouselBar">
+                            <div style="color: rgba(255,255,255,0.3); font-size: 11px; padding: 20px; width: 100%;">暂无照片，点击上方按钮上传今晚精彩合影</div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- ================= VIEW B: 主持人总控端 (三步流) ================= -->
-        <div id="hostView">
-            <div class="split-layout">
-                <div class="card-panel" id="mainStepContainer">
-                    <!-- Step 1: 抽号领盒 (默认21人，无分组) -->
-                    <div id="step1View">
-                        <div class="panel-heading">
-                            <span>🎁 Step 1: 抽号领盒 (全员扫码 / 主持人代抽)</span>
-                            <span class="badge" style="font-size: 11px; background: rgba(0,229,255,0.2); border: 1px solid #00E5FF; color: #00E5FF; padding: 2px 8px; border-radius: 10px;">防重互斥</span>
-                        </div>
+        <!-- ======================= 📱 手机个人抽盒端 ======================= -->
+        <div class="view-panel" id="playerViewPanel">
+            <div class="card" style="text-align: center; max-width: 480px; margin: 0 auto;">
+                <div class="card-header" style="justify-content: center;">
+                    <span class="card-title">🎁 我的专属盲盒</span>
+                </div>
 
-                        <!-- 基础配置栏 (默认21人) -->
-                        <div style="display: flex; gap: 8px; align-items: center; justify-content: space-between; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 8px 12px; margin-bottom: 14px; flex-wrap: wrap;">
-                            <div style="display: flex; align-items: center; gap: 6px; font-size: 13px;">
-                                <span>参与人数:</span>
-                                <input type="number" id="participantInput" style="width: 55px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: #FFF; border-radius: 6px; padding: 4px; text-align: center;" value="21" min="1" max="999">
-                                <span>人</span>
-                            </div>
-                            <div style="display: flex; gap: 6px;">
-                                <button class="btn-sm" id="genPoolBtn" onclick="onGeneratePool()">生成号码</button>
-                                <button class="btn-sm danger" onclick="onResetAll()">重置全部</button>
-                            </div>
-                        </div>
+                <div class="number-stage" style="padding: 28px 12px;">
+                    <div class="big-number" id="playerDisplayNum">??</div>
+                    <div class="number-subtitle" id="playerNumSub">请输入姓名抽取盲盒编号</div>
+                </div>
 
-                        <!-- 大号展示舞台 -->
-                        <div style="background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 208, 0, 0.4); border-radius: 16px; padding: 22px 14px; text-align: center; margin-bottom: 14px;">
-                            <div style="font-size: 12px; font-weight: 700; color: var(--c-gold); letter-spacing: 2px;">LATEST NUMBER</div>
-                            <div style="font-size: clamp(76px, 15vw, 120px); font-weight: 900; line-height: 1; letter-spacing: 2px; margin: 4px 0;" id="stageNumberDisplay">??</div>
-                            <div style="font-size: 13px; color: var(--c-text-sub);" id="stageTipText">支持全员扫码抽取，主持人也可直接代抽 (按空格键开始/停止)</div>
-                        </div>
+                <!-- 姓名输入与抽取控制 -->
+                <div id="playerInputArea">
+                    <input type="text" id="playerNameInput" placeholder="输入你的姓名或昵称 (必填)" maxlength="12" style="text-align: center; margin-bottom: 12px; font-weight: 700;">
+                    <button class="btn-main" id="playerDrawBtn" onclick="playerTriggerDraw()">🎁 抽取我的专属盲盒编号</button>
+                </div>
 
-                        <button class="main-btn" id="drawActionBtn" onclick="handleDrawToggle()">
-                            <span id="drawActionBtnText">🎁 开始抽签 (或按空格)</span>
-                        </button>
-
-                        <div style="display: flex; justify-content: space-around; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 8px; margin-top: 14px; font-size: 13px; color: var(--c-text-sub);">
-                            <div>已抽取: <b id="statDrawnCount" style="color:var(--c-gold); font-size: 15px;">0</b> / <b id="statTotalCount">21</b></div>
-                            <div>剩余未领: <b id="statRemainCount" style="color:var(--c-gold); font-size: 15px;">21</b></div>
-                        </div>
-
-                        <div id="step1FinishArea" style="display: none; margin-top: 14px;">
-                            <button class="main-btn btn-green" onclick="goToStep(2)">
-                                ✅ 盲盒全员发齐，进入「每人一句」互动 ➜
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Step 2: 每人一句 (记录趣事或新年祝福) -->
-                    <div id="step2View" style="display: none;">
-                        <div class="panel-heading">
-                            <span>📝 Step 2: 每人一句 (记录趣事或新年祝福)</span>
-                            <span class="badge" style="font-size: 11px; color: var(--c-gold);">全员实时同步</span>
-                        </div>
-                        <p style="font-size: 13px; color: var(--c-text-sub); margin-bottom: 14px;">
-                            同事在手机上提交的祝福会实时同步在此；主持人也可直接在此代录与编辑。
-                        </p>
-                        <div id="personalNotesContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 480px; overflow-y: auto; padding-right: 4px;"></div>
-
-                        <div style="display: flex; justify-content: space-between; margin-top: 18px;">
-                            <button class="btn-sm" onclick="goToStep(1)">⬅ 返回抽号</button>
-                            <button class="main-btn btn-green" style="width: auto; padding: 10px 24px;" onclick="goToStep(3)">进入拍照与回顾 ➜</button>
-                        </div>
-                    </div>
-
-                    <!-- Step 3: 趣味合照与回顾 (支持多张图片相册与左右滑动) -->
-                    <div id="step3View" style="display: none;">
-                        <div class="panel-heading">
-                            <span>📸 Step 3: 拍照与全场回顾</span>
-                            <span class="badge">圆满礼成</span>
-                        </div>
-                        <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,208,0,0.35); border-radius: 16px; padding: 18px; text-align: center; margin-bottom: 14px;">
-                            <div style="font-size: 17px; font-weight: 800; color: var(--c-gold);" id="finalPoseTitle">📸 一起举起盲盒或礼物，拍张合照！</div>
-                            <div style="font-size: 13px; color: #EEE; margin-top: 4px;" id="finalPoseDesc">所有人举起手中的盲盒，露出最灿烂的笑容，迎接更美好的明天！</div>
-                            <button class="btn-sm" style="margin-top: 10px;" onclick="generateNewPose()">换个姿势</button>
-                        </div>
-
-                        <!-- 多图上传与相册展示区 -->
-                        <div style="border: 2px dashed rgba(255,255,255,0.25); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 14px;">
-                            <input type="file" id="photoFileInput" accept="image/*" multiple style="display: none;" onchange="handleMultiplePhotosUpload(event)">
-                            <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
-                                <button class="btn-sm" onclick="document.getElementById('photoFileInput').click()">📁 上传团队照片 (支持多选/追加)</button>
-                                <button class="btn-sm danger" id="removeAllPhotosBtn" style="display: none;" onclick="removeAllPhotos()">清空全部照片</button>
-                            </div>
-
-                            <div style="font-size: 11px; color: var(--c-text-sub); margin-top: 6px;">
-                                👈 横向滑动相册卡片可预览全部照片，点击照片可全屏滑动切换浏览 👉
-                            </div>
-
-                            <!-- 横向滑动照片墙 -->
-                            <div class="photo-gallery-slider" id="photoGalleryContainer"></div>
-                        </div>
-
-                        <h4 style="font-size: 14px; color: var(--c-gold); margin-bottom: 8px;">💬 全员精彩留言与祝福汇总：</h4>
-                        <div id="reviewNotesList"></div>
-
-                        <div style="display: flex; justify-content: space-between; margin-top: 18px;">
-                            <button class="btn-sm" onclick="goToStep(2)">⬅ 返回修改记录</button>
-                            <button class="btn-sm danger" onclick="onResetAll()">🔄 重置整场活动</button>
-                        </div>
+                <!-- 抽中后展示的小任务卡片 -->
+                <div class="player-task-card" id="playerTaskCard">
+                    <div style="font-size: 12px; font-weight: 800; color: var(--c-gold); margin-bottom: 4px;">🎉 恭喜领到专属盲盒！</div>
+                    <div id="playerTaskPrompt" style="font-size: 13px; font-weight: 700; color: #FFF; margin: 8px 0;">说一句对新年的祝福或谈谈今年的最大收获</div>
+                    <textarea id="playerWishInput" rows="2" placeholder="顺手写下一句话 (实时同步到总控台回顾)..." style="margin-bottom: 8px; font-size: 12px;"></textarea>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn-sm" style="flex: 1;" onclick="playerChangeTask()">🎲 换个题目</button>
+                        <button class="btn-sm" style="flex: 1;" onclick="playerSubmitWish()">🚀 提交留言</button>
+                        <button class="btn-sm" style="background: transparent; color: var(--c-text-sub);" onclick="playerSkipTask()">跳过</button>
                     </div>
                 </div>
 
-                <!-- 右栏：全局抽签记录与号码池矩阵 -->
-                <div>
-                    <div class="card-panel">
-                        <div class="panel-heading">
-                            <span>📋 领盒名单动态 (<span id="historyCount">0</span>)</span>
-                            <span style="font-size: 12px; color: var(--c-text-sub);">同步至总控台</span>
-                        </div>
-                        <div id="historyFlow" style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
-                            <span style="color: rgba(255,255,255,0.35); font-size: 13px;">等待第一位同事抽号...</span>
-                        </div>
-                    </div>
-
-                    <div class="card-panel">
-                        <div class="panel-heading">
-                            <span>🔢 盲盒号码池矩阵</span>
-                            <span style="font-size: 12px; color: var(--c-text-sub);">划线为已领出</span>
-                        </div>
-                        <div class="number-pool-matrix" id="poolMatrix"></div>
-                    </div>
+                <!-- 实时号码池微缩矩阵 -->
+                <div style="margin-top: 20px; text-align: left;">
+                    <div style="font-size: 11px; color: var(--c-text-sub); margin-bottom: 6px; font-weight: 700;">全场盲盒编号领取状态矩阵:</div>
+                    <div class="matrix-grid" id="playerMatrixGrid" style="grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));"></div>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- 照片全屏手势滑动查看浏览器 (Lightbox) -->
-    <div class="lightbox-modal" id="photoLightboxModal">
-        <button class="lightbox-arrow left" onclick="prevLightboxPhoto(event)">‹</button>
-        <div class="lightbox-main-container" id="lightboxTouchArea">
-            <img id="lightboxImg" src="" alt="照片大图">
-        </div>
-        <button class="lightbox-arrow right" onclick="nextLightboxPhoto(event)">›</button>
-        <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
-        <div style="font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 8px;">👈 左右手势滑动或按方向键切换 · 点击空白处退出 👉</div>
-    </div>
-
-    <!-- 扫码分享弹窗 -->
-    <div class="modal-overlay" id="shareModal">
-        <div class="modal-box" style="text-align: center; max-width: 380px;">
-            <h3 style="color: var(--c-gold); font-size: 17px; margin-bottom: 6px;">📲 同事扫码进入手机抽盒端</h3>
-            <p style="font-size: 12px; color: var(--c-text-sub);">微信或手机相机扫码，输入姓名即可抽取专属盲盒</p>
-            <div style="width: 200px; height: 200px; background: #FFF; margin: 14px auto; border-radius: 12px; padding: 10px;">
-                <img id="qrCodeImg" src="" style="width: 100%; height: 100%;" alt="二维码">
+    <!-- 二维码分享弹窗 -->
+    <div class="modal-mask" id="qrModalMask" onclick="closeQrModal(event)">
+        <div class="modal-body" style="text-align: center;">
+            <div style="font-size: 16px; font-weight: 800; color: var(--c-gold); margin-bottom: 10px;">📲 扫码进入个人抽盒端</div>
+            <div style="background: #FFF; padding: 12px; border-radius: 12px; display: inline-block;">
+                <canvas id="qrCodeCanvas"></canvas>
             </div>
-            <div style="font-size: 11px; color: rgba(255,255,255,0.6); word-break: break-all; margin-bottom: 12px;" id="shareUrlText"></div>
-            <button class="btn-sm" style="width: 100%; padding: 8px 0;" onclick="closeShareModal()">关闭</button>
+            <div style="font-size: 11px; color: var(--c-text-sub); margin-top: 10px;">同事微信或手机扫码即玩，互斥防撞号</div>
+            <button class="btn-sm" style="margin-top: 14px; width: 100%;" onclick="document.getElementById('qrModalMask').style.display='none'">关闭</button>
         </div>
     </div>
 
-    <!-- ★ 隐秘预设控制弹窗 (连按3次H或长按标题唤出) -->
-    <div class="modal-overlay" id="presetModal">
-        <div class="modal-box">
-            <h3 style="color: var(--c-gold); font-size: 17px; margin-bottom: 6px;">🤫 隐秘管理控制台 (现场无痕)</h3>
-            <p style="font-size: 12px; color: var(--c-text-sub); margin-bottom: 14px; line-height: 1.4;">
-                可预先指定下一次抽中的号码，或指定按顺序抽中的号码序列。设定后界面无任何标记；若号码已被抽走，系统自动退回安全真实随机。
-            </p>
-            <div class="input-text-group">
-                <label>🎯 指定下一次必中号码 (如: 08 或 12):</label>
-                <input type="number" id="presetSingleInput" placeholder="输入 1 至当前总人数">
-            </div>
-            <div class="input-text-group">
-                <label>📋 或指定连续中奖序列 (英文逗号隔开，按顺序抽出):</label>
-                <input type="text" id="presetQueueInput" placeholder="例如: 8, 16, 3, 21">
-            </div>
-            <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--c-gold); margin-bottom: 14px;" id="presetStatusInfo">
-                当前状态: 未设置预设号码 (完全随机)
-            </div>
+    <!-- 隐秘预设控制台 (连按三次 H 或长按标题唤出) -->
+    <div class="modal-mask" id="secretModalMask">
+        <div class="modal-body">
+            <div style="font-size: 14px; font-weight: 800; color: var(--c-accent); margin-bottom: 10px;">🤫 隐秘管理预设</div>
+            <div style="font-size: 11px; color: var(--c-text-sub); margin-bottom: 8px;">设置下一次必出号码（可设单号如 8，或队列如 8,16,3）：</div>
+            <input type="text" id="secretQueueInput" placeholder="例如: 8 或 8, 16, 21" style="margin-bottom: 12px;">
             <div style="display: flex; gap: 8px;">
-                <button class="main-btn btn-green" style="flex: 2;" onclick="savePresetConfig()">💾 保存生效</button>
-                <button class="btn-sm danger" style="flex: 1;" onclick="clearPresetConfig()">清空预设</button>
-                <button class="btn-sm" onclick="closePresetModal()">关闭</button>
+                <button class="btn-main" onclick="saveSecretQueue()">保存预设</button>
+                <button class="btn-sm danger" onclick="closeSecretModal()">关闭</button>
             </div>
         </div>
+    </div>
+
+    <!-- 全屏大图滑动查看弹窗 (Lightbox) -->
+    <div class="lightbox-modal" id="lightboxModal" onclick="closeLightbox(event)">
+        <button class="lightbox-nav-btn prev" onclick="navigateLightbox(-1, event)">❮</button>
+        <div class="lightbox-img-wrapper">
+            <img id="lightboxImg" src="" alt="大图预览">
+        </div>
+        <button class="lightbox-nav-btn next" onclick="navigateLightbox(1, event)">❯</button>
+        <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
     </div>
 
     <script>
-        // 主持人保护口令（不展示在界面中，防止泄露）
-        const HOST_SECRET_PASSWORD = "2027";
-
-        // 图片删除保护口令
-        const PHOTO_DELETE_PASSWORD = "2018";
-
-        // 内置手机端轻松小互动题库
-        const PERSONAL_ACTIVITIES = [
-            { title: "🎉 说一句对新年的祝福", desc: "用最真诚或最搞怪的一句话，祝福团队或身边的同事明年顺顺利利！" },
-            { title: "🌱 谈谈你今年的最大收获", desc: "无论是工作上的小突破，还是生活里学会的一个新技能，简单分享一下！" },
-            { title: "😄 分享今年让你开心的小瞬间", desc: "今年有什么小事现在想起来还会嘴角上扬？" },
-            { title: "🚀 明年最想尝试的一件新鲜事", desc: "新年你想去哪座城市、吃什么美食、或者打卡什么新爱好？" },
-            { title: "🎵 给今晚的聚餐配一首歌", desc: "你脑海里最应景今晚烤肉与欢聚氛围的一首歌是什么？" },
-            { title: "🍔 推荐一家你私藏的宝藏餐厅", desc: "给现场吃货同事安利一个你平时最喜欢打卡的美食地！" }
-        ];
-
-        const STORAGE_KEY = 'YEAR_END_APP_STATE_V4';
-        const MY_TICKET_KEY = 'YEAR_END_MY_TICKET_V4';
-        const PRESET_KEY = 'YEAR_END_PRESET_QUEUE_V4';
-
-        let SYNC_CHANNEL = null;
-        try {
-            if (typeof BroadcastChannel !== 'undefined') {
-                SYNC_CHANNEL = new BroadcastChannel('YEAR_END_BUS_V4');
-            }
-        } catch (e) {}
-
+        /* ================= 核心状态与凭据配置 ================= */
         const DEFAULT_SUPABASE_URL = "https://tccftvmptdfglcfyyktn.supabase.co";
-        const DEFAULT_SUPABASE_KEY = "sb_publishable_r7-6jLfAhOL-t-WcjVJTzg_7ky6iA8U"; 
+        const DEFAULT_SUPABASE_KEY = "sb_publishable_r7-6jLfAhOL-t-WcjVJTzg_7ky6iA8U";
 
-        let supabaseClient = null;
-        let isCloudOnline = false;
+        let supabase = null;
+        let realtimeChannel = null;
 
-        let currentRole = 'host';
-        let isHostAuthorized = false; 
-        let currentStep = 1;
-        let totalCount = 21; 
+        // 本地应用状态
+        let currentRole = 'host'; // 'host' | 'player'
+        let currentHostStep = 1;
+        let poolTotal = 21;
+        let drawnRecords = [];       // [{ num: '08', name: 'Cecelia', time: '...' }]
+        let personalWishes = {};     // { '08': '新年快乐！' }
+        let savedPhotosList = [];    // ['data:image/jpeg;base64,...', ...]
+        let secretQueue = [];        // 预设内定队列 [8, 16]
 
-        let availableNumbers = [];
-        let drawnRecords = [];
-        let currentWinner = null;
-        let isRolling = false;
-        let rollTimer = null;
+        // 手机端本地身份票据
+        const LOCAL_TICKET_KEY = 'yearend_my_ticket_2026';
+        let myTicket = null; // { num: '08', name: '...' }
 
-        let personalWishes = {};
-        let savedPhotosList = []; // 多图相册数组
-        let myTicket = null;
-        let currentTaskIndex = 0;
-
-        let currentLightboxIndex = 0; // 当前全屏浏览的照片索引
-
-        let soundEnabled = true;
-        let bgmPlaying = false;
-        let synthBgmInterval = null; // 原生Web Audio合成音乐兜底
-        let presetQueue = [];
-
-        const POSES = [
-            { title: "一起举起盲盒或礼物，拍张合照！", desc: "所有人把刚刚抽到的盲盒或礼物摆在胸前，露出最灿烂的笑容！" },
-            { title: "Cheers 欢呼时刻", desc: "大家举起手中的饮料或盲盒，面向镜头做出热烈庆祝动作！" },
-            { title: "Surprise Moment 拆盒惊喜", desc: "所有人一起做出拆盲盒时惊喜张大嘴巴的搞怪表情！" },
-            { title: "Heart Together 双手比心", desc: "相邻同事互相组合或个人对着镜头比出一个温暖的心形！" }
+        // 随机小任务题库
+        const TASK_PRESETS = [
+            "说一句对新年的祝福或期许 ✨",
+            "谈谈你今年最开心或最有收获的一个瞬间 🌟",
+            "用三个词总结一下你的 2026 年 🎯",
+            "现场感谢一位今年帮助过你的同事 🤝",
+            "分享一个你私藏的美食或解压小技巧 🍰",
+            "立一个新年一定能实现的超小 Flag 🚩"
         ];
 
-        // 音乐开关与播放控制（带强制发声兜底）
-        let isBgmPlaying = false;
-        let jingleBellsTimer = null;
+        /* ================= 初始化启动 ================= */
+        window.addEventListener('DOMContentLoaded', () => {
+            initUrlParams();
+            initSupabaseClient();
+            loadLocalTicket();
+            renderAllViews();
+            initKeyboardShortcuts();
+            initSwipeGestures();
+        });
 
-        // 音乐开关与播放控制（强制唤醒底层声卡）
-        let isBgmPlaying = false;
-        let bgmAudioCtx = null;
-        let jingleBellsTimer = null;
-
-        function getUnlockedAudioContext() {
-            if (!bgmAudioCtx) {
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                bgmAudioCtx = new AudioCtx();
-            }
-            if (bgmAudioCtx.state === 'suspended') {
-                bgmAudioCtx.resume();
-            }
-            return bgmAudioCtx;
-        }
-
-        function toggleBGM() {
-            const btn = document.getElementById('bgmToggleBtn');
-
-            if (!isBgmPlaying) {
-                // 1. 强制激活并唤醒浏览器音频核心（解决手机微信/Safari静音核心）
-                const ctx = getUnlockedAudioContext();
-                ctx.resume().then(() => {
-                    isBgmPlaying = true;
-                    if (btn) btn.innerText = '🎵 音乐: 开';
-                    startJingleBellsMusic(ctx);
-                }).catch(err => {
-                    // 兼容旧机型
-                    isBgmPlaying = true;
-                    if (btn) btn.innerText = '🎵 音乐: 开';
-                    startJingleBellsMusic(ctx);
-                });
+        // 检查 URL 中是否有 role=player 参数
+        function initUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('role') === 'player') {
+                currentRole = 'player';
             } else {
-                isBgmPlaying = false;
-                if (btn) btn.innerText = '🎵 音乐: 关';
-                stopJingleBellsMusic();
+                currentRole = 'host';
             }
         }
 
-        // 纯原生轻快圣诞音乐音序器（0外链依赖、绝对发声）
-        function startJingleBellsMusic(ctx) {
-            stopJingleBellsMusic();
-            // Jingle Bells 经典轻快主旋律频率
-            const melody = [
-                659.25, 659.25, 659.25, 0,
-                659.25, 659.25, 659.25, 0,
-                659.25, 783.99, 523.25, 587.33, 659.25, 0, 0, 0,
-                698.46, 698.46, 698.46, 698.46,
-                698.46, 659.25, 659.25, 659.25,
-                659.25, 587.33, 587.33, 659.25, 587.33, 0, 783.99, 0
-            ];
-            let step = 0;
-
-            jingleBellsTimer = setInterval(() => {
-                if (!isBgmPlaying) return;
-                const freq = melody[step % melody.length];
-                step++;
-                if (freq <= 0) return;
-
-                try {
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    
-                    // 模拟清脆八音盒/小铃铛音色
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-
-                    // 快速衰减弹力音效
-                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
-
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.24);
-                } catch(e) {}
-            }, 220); // 轻快活泼的节拍速度
-        }
-
-        function stopJingleBellsMusic() {
-            if (jingleBellsTimer) {
-                clearInterval(jingleBellsTimer);
-                jingleBellsTimer = null;
-            }
-        }
-
-
-        // 内置原生轻快圣诞铃铛音乐引擎（免下载、零外链、必响）
-        function playBuiltinJingleBells() {
-            stopBuiltinJingleBells();
-            const notes = [
-                659.25, 659.25, 659.25,
-                659.25, 659.25, 659.25,
-                659.25, 783.99, 523.25, 587.33, 659.25,
-                698.46, 698.46, 698.46, 698.46, 698.46, 659.25, 659.25
-            ];
-            let step = 0;
-            jingleBellsTimer = setInterval(() => {
-                if (!isBgmPlaying) return;
-                try {
-                    const ctx = getAudioContext();
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(notes[step % notes.length], ctx.currentTime);
-                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.3);
-                    step++;
-                } catch(e) {}
-            }, 320);
-        }
-
-        function stopBuiltinJingleBells() {
-            if (jingleBellsTimer) {
-                clearInterval(jingleBellsTimer);
-                jingleBellsTimer = null;
-            }
-        }
-
-
-        function setBgmActiveState(active) {
-            bgmPlaying = active;
-            const btnText = document.getElementById('bgmIcon');
-            const btn = document.getElementById('bgmBtn');
-            if (active) {
-                btnText.innerText = "🎵 音乐: 开";
-                btn.classList.add('active');
-            } else {
-                btnText.innerText = "🎵 音乐: 关";
-                btn.classList.remove('active');
-            }
-        }
-
-        // 轻快纯净的 Web Audio 圣诞铃铛旋律合成器 (绝对兜底保障有欢快音乐)
-        function startSynthJingleBells() {
-            if (synthBgmInterval) return;
-            const ctx = getAudioContext();
-            if (!ctx) return;
-
-            // Jingle Bells 经典简谱音高 (E4, G4, C4, D4, F4)
-            const melody = [
-                { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.44 },
-                { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.44 },
-                { note: 329.63, dur: 0.22 }, { note: 392.00, dur: 0.22 }, { note: 261.63, dur: 0.28 }, { note: 293.66, dur: 0.16 },
-                { note: 329.63, dur: 0.70 },
-                { note: 349.23, dur: 0.22 }, { note: 349.23, dur: 0.22 }, { note: 349.23, dur: 0.32 }, { note: 349.23, dur: 0.18 },
-                { note: 349.23, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.22 }, { note: 329.63, dur: 0.18 },
-                { note: 329.63, dur: 0.22 }, { note: 293.66, dur: 0.22 }, { note: 293.66, dur: 0.22 }, { note: 329.63, dur: 0.22 },
-                { note: 293.66, dur: 0.44 }, { note: 392.00, dur: 0.44 }
-            ];
-
-            let mIdx = 0;
-            function playNextNote() {
-                if (!bgmPlaying) return;
-                const cur = melody[mIdx];
-                playBellTone(cur.note, cur.dur);
-                mIdx = (mIdx + 1) % melody.length;
-                synthBgmInterval = setTimeout(playNextNote, cur.dur * 1000 + 40);
-            }
-            playNextNote();
-        }
-
-        function playBellTone(freq, dur) {
+        // 初始化 Supabase
+        function initSupabaseClient() {
             try {
-                const ctx = getAudioContext();
-                if (!ctx) return;
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'triangle'; // 温暖轻快的铃铛/八音盒质感
-                osc.frequency.setValueAtTime(freq, ctx.currentTime);
-
-                gain.gain.setValueAtTime(0.045, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + dur);
-            } catch (e) {}
-        }
-
-        function stopSynthJingleBells() {
-            if (synthBgmInterval) {
-                clearTimeout(synthBgmInterval);
-                synthBgmInterval = null;
-            }
-        }
-
-        function initSupabase() {
-            try {
-                if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_KEY && window.supabase && typeof window.supabase.createClient === 'function') {
-                    supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY);
-                    setCloudStatus(true, "Supabase 实时云端已连通 · 跨手机自动同步");
-
-                    try {
-                        supabaseClient
-                            .channel('public:event_room')
-                            .on('postgres_changes', { event: '*', schema: 'public', table: 'event_room' }, payload => {
-                                if (payload.new && payload.new.state) {
-                                    applyStateData(payload.new.state);
-                                    renderAll();
-                                }
-                            })
-                            .subscribe();
-                    } catch (err) {}
-
-                    Promise.race([
-                        supabaseClient.from('event_room').select('state').eq('id', 'main').single(),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500))
-                    ]).then(({ data }) => {
-                        if (data && data.state && Object.keys(data.state).length > 0) {
-                            applyStateData(data.state);
-                            renderAll();
-                        }
-                    }).catch(() => {});
-                    return;
+                if (window.supabase) {
+                    supabase = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY);
+                    fetchCloudState();
+                    subscribeRealtime();
                 }
-            } catch (e) {}
-            setCloudStatus(false, "局域网/本机模式就绪");
-        }
-
-        function setCloudStatus(online, text) {
-            isCloudOnline = online;
-            const dot = document.getElementById('statusDot');
-            const txt = document.getElementById('onlineStatusText');
-            if (dot) dot.className = online ? "status-dot cloud" : "status-dot";
-            if (txt) txt.innerText = text;
-        }
-
-        function loadState() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && Array.isArray(parsed.availableNumbers)) {
-                        applyStateData(parsed);
-                        return;
-                    }
-                }
-            } catch (e) {}
-            generateFreshPool(21, false);
-        }
-
-        function applyStateData(data) {
-            if (!data) return;
-            currentStep = data.currentStep || 1;
-            totalCount = data.totalCount || 21;
-            drawnRecords = Array.isArray(data.drawnRecords) ? data.drawnRecords : [];
-            availableNumbers = Array.isArray(data.availableNumbers) ? data.availableNumbers : [];
-            currentWinner = data.currentWinner || null;
-            personalWishes = data.personalWishes || {};
-
-            if (Array.isArray(data.savedPhotosList)) {
-                savedPhotosList = data.savedPhotosList;
-            } else if (data.savedPhotoData && typeof data.savedPhotoData === 'string') {
-                savedPhotosList = [data.savedPhotoData];
-            } else {
-                savedPhotosList = [];
-            }
-
-            const pIn = document.getElementById('participantInput');
-            if (pIn) pIn.value = totalCount;
-        }
-
-        function saveState(broadcast = true) {
-            const data = {
-                currentStep, totalCount, drawnRecords, availableNumbers,
-                currentWinner, personalWishes, savedPhotosList,
-                updatedAt: Date.now()
-            };
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-            } catch (e) {}
-
-            if (broadcast && SYNC_CHANNEL) {
-                try {
-                    SYNC_CHANNEL.postMessage({ type: 'STATE_UPDATED', payload: data });
-                } catch (e) {}
-            }
-
-            if (supabaseClient && isCloudOnline) {
-                try {
-                    supabaseClient
-                        .from('event_room')
-                        .upsert({ id: 'main', state: data })
-                        .then(({ error }) => {
-                            if (error) console.error("Supabase sync error:", error);
-                        });
-                } catch (e) {}
+            } catch (err) {
+                console.warn("Supabase 客户端初始化提示:", err);
+                document.getElementById('syncStatusText').innerText = '单机降级广播中 · 体验不中断';
             }
         }
 
-        function generateFreshPool(tCount, autoSave = true) {
-            totalCount = Math.max(1, parseInt(tCount) || 21);
-            drawnRecords = [];
-            availableNumbers = [];
-            for (let i = 1; i <= totalCount; i++) availableNumbers.push(i);
-            currentWinner = null;
-            isRolling = false;
-            personalWishes = {};
-            savedPhotosList = [];
-
-            if (autoSave) saveState(true);
-        }
-
-        function loadMyTicket() {
+        /* ================= 数据同步与云端广播 ================= */
+        async function fetchCloudState() {
+            if (!supabase) return;
             try {
-                const raw = localStorage.getItem(MY_TICKET_KEY);
-                if (raw) {
-                    myTicket = JSON.parse(raw);
-                    renderMyTicketView();
-                }
-            } catch (e) {}
-        }
-
-        function resetMyTicketOnly() {
-            if (confirm("确定要重置你在本机上抽中的号码吗？")) {
-                localStorage.removeItem(MY_TICKET_KEY);
-                myTicket = null;
-                document.getElementById('playerRegisterForm').style.display = 'block';
-                document.getElementById('playerDrawnSuccessBox').style.display = 'none';
-                document.getElementById('playerMyNumber').innerText = '??';
-                document.getElementById('playerStatusBadge').innerText = '输入姓名/昵称，抽取专属盲盒编号';
-                const btn = document.getElementById('playerDrawBtn');
-                btn.disabled = false;
-                btn.innerText = '🎁 抽取我的专属盲盒编号';
-                renderAll();
-            }
-        }
-
-        /* ★ 隐秘预设控制台 */
-        function loadPresetConfig() {
-            try {
-                const raw = localStorage.getItem(PRESET_KEY);
-                if (raw) {
-                    presetQueue = JSON.parse(raw);
-                    if (!Array.isArray(presetQueue)) presetQueue = [];
+                const { data, error } = await supabase.from('event_room').select('state').eq('id', 'main').single();
+                if (!error && data && data.state) {
+                    applySyncedState(data.state);
                 }
             } catch (e) {
-                presetQueue = [];
+                console.warn("拉取云端数据降级:", e);
             }
-            updatePresetStatusInfo();
         }
 
-        function openPresetModal() {
-            loadPresetConfig();
-            document.getElementById('presetSingleInput').value = presetQueue[0] || '';
-            document.getElementById('presetQueueInput').value = presetQueue.join(', ');
-            document.getElementById('presetModal').style.display = 'flex';
+        function subscribeRealtime() {
+            if (!supabase) return;
+            try {
+                realtimeChannel = supabase.channel('public:event_room:main')
+                    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'event_room', filter: 'id=eq.main' }, payload => {
+                        if (payload.new && payload.new.state) {
+                            applySyncedState(payload.new.state);
+                        }
+                    })
+                    .subscribe();
+            } catch (e) {
+                console.warn("实时通道订阅失败:", e);
+            }
         }
 
-        function closePresetModal() {
-            document.getElementById('presetModal').style.display = 'none';
+        async function saveCloudState() {
+            const pack = {
+                poolTotal,
+                drawnRecords,
+                personalWishes,
+                savedPhotosList,
+                updatedAt: Date.now()
+            };
+
+            // 本地缓存
+            try { localStorage.setItem('yearend_state_cache', JSON.stringify(pack)); } catch(e){}
+
+            // 广播至 Supabase
+            if (supabase) {
+                try {
+                    await supabase.from('event_room').upsert({ id: 'main', state: pack });
+                } catch(e) {
+                    console.warn("保存至云端异常:", e);
+                }
+            }
         }
 
-        function savePresetConfig() {
-            const single = parseInt(document.getElementById('presetSingleInput').value);
-            const qStr = document.getElementById('presetQueueInput').value.trim();
+        function applySyncedState(state) {
+            if (!state) return;
+            if (typeof state.poolTotal === 'number') poolTotal = state.poolTotal;
+            if (Array.isArray(state.drawnRecords)) drawnRecords = state.drawnRecords;
+            if (state.personalWishes && typeof state.personalWishes === 'object') personalWishes = state.personalWishes;
+            if (Array.isArray(state.savedPhotosList)) savedPhotosList = state.savedPhotosList;
 
-            let newQueue = [];
-            if (qStr) {
-                newQueue = qStr.split(/[,，\s]+/).map(x => parseInt(x)).filter(n => !isNaN(n) && n >= 1 && n <= totalCount);
-            } else if (!isNaN(single) && single >= 1 && single <= totalCount) {
-                newQueue = [single];
+            // 校验我的票据是否依然有效（防重置后还残留）
+            if (myTicket && !drawnRecords.some(r => r.num === myTicket.num)) {
+                myTicket = null;
+                localStorage.removeItem(LOCAL_TICKET_KEY);
             }
 
-            presetQueue = newQueue;
-            localStorage.setItem(PRESET_KEY, JSON.stringify(presetQueue));
-            updatePresetStatusInfo();
-            alert(`✅ 隐秘预设已保存！接下来优先抽取: ${presetQueue.map(formatNum).join(' ➜ ') || '无 (已恢复随机)'}`);
-            closePresetModal();
+            renderAllViews();
         }
 
-        function clearPresetConfig() {
-            presetQueue = [];
-            localStorage.removeItem(PRESET_KEY);
-            document.getElementById('presetSingleInput').value = '';
-            document.getElementById('presetQueueInput').value = '';
-            updatePresetStatusInfo();
-            alert("已清空所有预设，恢复纯粹随机！");
+        /* ================= 视图渲染 ================= */
+        function renderAllViews() {
+            // 更新同步指示
+            document.getElementById('poolTotalInput').value = poolTotal;
+            document.getElementById('poolDrawnCounter').innerText = `已抽: ${drawnRecords.length} / ${poolTotal}`;
+
+            renderMatrixGrid('hostMatrixGrid');
+            renderMatrixGrid('playerMatrixGrid');
+            renderHostLogs();
+            renderWishesAggregate();
+            renderPhotoCarousel();
+            renderPlayerStatus();
         }
 
-        function updatePresetStatusInfo() {
-            const info = document.getElementById('presetStatusInfo');
-            if (!info) return;
-            if (presetQueue && presetQueue.length > 0) {
-                info.innerText = `🎯 当前已预设队列: [ ${presetQueue.map(formatNum).join(', ')} ] (抽完自动转为随机)`;
+        function renderMatrixGrid(elementId) {
+            const container = document.getElementById(elementId);
+            if (!container) return;
+            container.innerHTML = '';
+
+            const drawnSet = new Set(drawnRecords.map(r => r.num));
+            const myNum = myTicket ? myTicket.num : null;
+
+            for (let i = 1; i <= poolTotal; i++) {
+                const numStr = String(i).padStart(2, '0');
+                const div = document.createElement('div');
+                div.className = 'matrix-item';
+                div.innerText = numStr;
+
+                if (drawnSet.has(numStr)) {
+                    div.classList.add('drawn');
+                }
+                if (myNum === numStr) {
+                    div.classList.add('mine');
+                }
+                container.appendChild(div);
+            }
+        }
+
+        function renderHostLogs() {
+            const list = document.getElementById('hostLogList');
+            if (!list) return;
+            if (drawnRecords.length === 0) {
+                list.innerHTML = '<div style="text-align:center; color:rgba(255,255,255,0.3); font-size:11px; padding:20px;">等待第一位同事扫码或抽号...</div>';
+                return;
+            }
+            list.innerHTML = '';
+            // 倒序展示最新领号动态
+            [...drawnRecords].reverse().forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'log-item';
+                row.innerHTML = `
+                    <span><b>${item.name || '神秘同事'}</b> 领取了盲盒</span>
+                    <span class="log-num">${item.num}号</span>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function renderWishesAggregate() {
+            const container = document.getElementById('wishesAggregateContainer');
+            if (!container) return;
+
+            const entries = Object.entries(personalWishes);
+            if (entries.length === 0) {
+                container.innerHTML = '<div style="text-align:center; color:rgba(255,255,255,0.4); padding:30px;">暂无留言，同事在手机端完成抽取并写下一句话后将即时同步显示在此处...</div>';
+                return;
+            }
+
+            container.innerHTML = '';
+            entries.forEach(([num, wishText]) => {
+                const rec = drawnRecords.find(r => r.num === num) || { name: '同事' };
+                const box = document.createElement('div');
+                box.style.cssText = 'background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px; border-left: 3px solid var(--c-accent);';
+                box.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                        <span style="font-weight:800; color:var(--c-gold); font-size:13px;">${rec.name} (盲盒 #${num})</span>
+                    </div>
+                    <div style="font-size:13px; color:#FFF; line-height:1.4;">${wishText}</div>
+                `;
+                container.appendChild(box);
+            });
+        }
+
+        /* ================= 抽号核心逻辑 ================= */
+        let isHostRolling = false;
+        let hostRollTimer = null;
+
+        function hostTriggerRoll() {
+            if (isHostRolling) {
+                stopHostRoll();
             } else {
-                info.innerText = `当前状态: 未设置预设号码 (完全随机)`;
+                startHostRoll();
             }
         }
 
-        function pickNextWinnerIndex() {
-            loadPresetConfig();
-            while (presetQueue.length > 0) {
-                const nextTarget = presetQueue.shift();
-                localStorage.setItem(PRESET_KEY, JSON.stringify(presetQueue));
-                const foundIdx = availableNumbers.indexOf(nextTarget);
-                if (foundIdx !== -1) return foundIdx;
+        function startHostRoll() {
+            const available = getAvailableNumbers();
+            if (available.length === 0) {
+                alert("所有盲盒编号均已被领完！");
+                return;
             }
-            return getSecureRandomIndex(availableNumbers.length);
+            isHostRolling = true;
+            document.getElementById('hostDrawBtn').innerText = '🛑 点击急停定格 (按空格键)';
+            document.getElementById('hostNumSub').innerText = '数字高速滚动中...';
+
+            hostRollTimer = setInterval(() => {
+                const rand = available[Math.floor(Math.random() * available.length)];
+                document.getElementById('hostDisplayNum').innerText = rand;
+            }, 60);
         }
 
-        /* 手机个人抽签流程 */
-        async function onPlayerDrawBlindBox() {
+        function stopHostRoll() {
+            clearInterval(hostRollTimer);
+            isHostRolling = false;
+            document.getElementById('hostDrawBtn').innerText = '🎰 点击抽号 (按空格键)';
+
+            const chosenNum = pickNextLuckyNumber();
+            document.getElementById('hostDisplayNum').innerText = chosenNum;
+            document.getElementById('hostNumSub').innerText = `恭喜定格在 ${chosenNum} 号盲盒！`;
+
+            // 记入名单
+            drawnRecords.push({
+                num: chosenNum,
+                name: `现场代抽 #${chosenNum}`,
+                time: new Date().toLocaleTimeString()
+            });
+
+            fireConfetti();
+            saveCloudState();
+            renderAllViews();
+        }
+
+        function pickNextLuckyNumber() {
+            const available = getAvailableNumbers();
+            // 检查是否有预设队列
+            if (secretQueue.length > 0) {
+                const nextTarget = String(secretQueue.shift()).padStart(2, '0');
+                if (available.includes(nextTarget)) {
+                    return nextTarget;
+                }
+            }
+            return available[Math.floor(Math.random() * available.length)];
+        }
+
+        function getAvailableNumbers() {
+            const drawnSet = new Set(drawnRecords.map(r => r.num));
+            const arr = [];
+            for (let i = 1; i <= poolTotal; i++) {
+                const s = String(i).padStart(2, '0');
+                if (!drawnSet.has(s)) arr.push(s);
+            }
+            return arr;
+        }
+
+        /* ================= 手机个人端交互 ================= */
+        function loadLocalTicket() {
+            try {
+                const str = localStorage.getItem(LOCAL_TICKET_KEY);
+                if (str) myTicket = JSON.parse(str);
+            } catch(e){}
+        }
+
+        function renderPlayerStatus() {
+            const display = document.getElementById('playerDisplayNum');
+            const sub = document.getElementById('playerNumSub');
+            const inputArea = document.getElementById('playerInputArea');
+            const taskCard = document.getElementById('playerTaskCard');
+
+            if (myTicket) {
+                display.innerText = myTicket.num;
+                sub.innerText = `同事: ${myTicket.name} · 凭此号去领盲盒`;
+                inputArea.style.display = 'none';
+                taskCard.classList.add('active');
+                if (personalWishes[myTicket.num]) {
+                    document.getElementById('playerWishInput').value = personalWishes[myTicket.num];
+                }
+            } else {
+                display.innerText = '??';
+                sub.innerText = '请输入姓名抽取盲盒编号';
+                inputArea.style.display = 'block';
+                taskCard.classList.remove('active');
+            }
+        }
+
+        async function playerTriggerDraw() {
             const nameInput = document.getElementById('playerNameInput');
-            const name = nameInput.value.trim();
+            const name = (nameInput.value || '').trim();
             if (!name) {
                 alert("请先输入你的姓名或昵称！");
                 nameInput.focus();
                 return;
             }
 
-            if (myTicket) {
-                alert(`你已经抽取过盲盒编号了（${formatNum(myTicket.num)} 号）！`);
+            const available = getAvailableNumbers();
+            if (available.length === 0) {
+                alert("抱歉，所有盲盒编号均已被领完！");
                 return;
             }
 
-            const btn = document.getElementById('playerDrawBtn');
-            btn.disabled = true;
-            btn.innerText = "⚡ 正在云端互斥安全抽号中...";
+            const chosen = pickNextLuckyNumber();
+            myTicket = { num: chosen, name: name, time: new Date().toLocaleTimeString() };
+            try { localStorage.setItem(LOCAL_TICKET_KEY, JSON.stringify(myTicket)); } catch(e){}
 
-            if (supabaseClient && isCloudOnline) {
-                try {
-                    await Promise.race([
-                        supabaseClient.from('event_room').select('state').eq('id', 'main').single().then(({ data }) => {
-                            if (data && data.state) applyStateData(data.state);
-                        }),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2000))
-                    ]);
-                } catch (e) {}
-            } else {
-                loadState();
-            }
-
-            if (!availableNumbers || availableNumbers.length === 0) {
-                alert("全场盲盒已被抽完啦！");
-                btn.disabled = false;
-                btn.innerText = "🎁 抽取我的专属盲盒编号";
-                return;
-            }
-
-            const rIdx = pickNextWinnerIndex();
-            const luckyNum = availableNumbers.splice(rIdx, 1)[0];
-
-            const record = {
-                num: luckyNum,
-                name: name,
-                time: Date.now()
-            };
-
-            drawnRecords.push(record);
-            currentWinner = luckyNum;
-            saveState(true);
-
-            myTicket = record;
-            localStorage.setItem(MY_TICKET_KEY, JSON.stringify(myTicket));
-
+            drawnRecords.push(myTicket);
             fireConfetti();
-            playChord();
-            renderMyTicketView();
-            renderAll();
+            await saveCloudState();
+            renderAllViews();
         }
 
-        function renderMyTicketView() {
+        function playerChangeTask() {
+            const cur = document.getElementById('playerTaskPrompt').innerText;
+            const filtered = TASK_PRESETS.filter(t => t !== cur);
+            document.getElementById('playerTaskPrompt').innerText = filtered[Math.floor(Math.random() * filtered.length)];
+        }
+
+        function playerSubmitWish() {
             if (!myTicket) return;
-            document.getElementById('playerMyNumber').innerText = formatNum(myTicket.num);
-            document.getElementById('playerStatusBadge').innerText = `🎉 恭喜 ${myTicket.name}，盲盒编号已锁定！`;
-            document.getElementById('playerRegisterForm').style.display = 'none';
-            document.getElementById('playerDrawnSuccessBox').style.display = 'block';
-
-            currentTaskIndex = myTicket.num % PERSONAL_ACTIVITIES.length;
-            renderPlayerTask();
-
-            const existingWish = personalWishes[myTicket.num] || "";
-            if (existingWish) {
-                document.getElementById('playerWishInput').value = existingWish;
-            }
-        }
-
-        function renderPlayerTask() {
-            const task = PERSONAL_ACTIVITIES[currentTaskIndex];
-            document.getElementById('playerTaskTitle').innerText = task.title;
-            document.getElementById('playerTaskDesc').innerText = task.desc;
-        }
-
-        function rerollPlayerTask() {
-            currentTaskIndex = (currentTaskIndex + 1) % PERSONAL_ACTIVITIES.length;
-            renderPlayerTask();
-            playBeep();
-        }
-
-        function skipPlayerTask() {
-            document.getElementById('playerTaskArea').style.opacity = '0.6';
-            alert("已跳过此分享，尽情享受今晚聚会吧！");
-        }
-
-        function submitPlayerWish() {
-            const input = document.getElementById('playerWishInput');
-            const val = input.value.trim();
-            if (!val) {
-                alert("请先输入你的一句愿望或趣事！");
-                input.focus();
+            const text = (document.getElementById('playerWishInput').value || '').trim();
+            if (!text) {
+                alert("请顺手写一句祝福或趣事再提交吧~");
                 return;
             }
-            if (myTicket) {
-                personalWishes[myTicket.num] = val;
-                saveState(true);
-                fireConfetti();
-                alert("✨ 分享已实时发送到总控台回顾！");
-            }
+            personalWishes[myTicket.num] = text;
+            saveCloudState();
+            alert("🎉 你的留言已实时同步到总控台回顾！");
+            renderAllViews();
         }
 
-        /* 主持人流程切换：Step 1/2/3 自由点击查看 */
-        function goToStep(step) {
-            currentStep = step;
-            saveState(true);
-
-            for (let i = 1; i <= 3; i++) {
-                const node = document.getElementById(`stepNode${i}`);
-                if (node) {
-                    if (i === step) node.classList.add('active');
-                    else node.classList.remove('active');
-                }
-                const el = document.getElementById(`step${i}View`);
-                if (el) el.style.display = (i === step) ? 'block' : 'none';
-            }
-
-            if (step === 2) initStep2Notes();
-            if (step === 3) initStep3Review();
-
-            renderAll();
+        function playerSkipTask() {
+            document.getElementById('playerTaskCard').classList.remove('active');
         }
 
-        function handleDrawToggle() {
-            if (!availableNumbers || availableNumbers.length === 0) {
-                alert("🎉 所有盲盒号码已全部发完！点击下方按钮进入下一步。");
-                return;
-            }
-            if (!isRolling) {
-                isRolling = true;
-                const btn = document.getElementById('drawActionBtn');
-                btn.style.background = "#E53935";
-                document.getElementById('drawActionBtnText').innerText = "⏹️ 停止代抽 (或按空格)";
-                rollTimer = setInterval(() => {
-                    const r = Math.floor(Math.random() * totalCount) + 1;
-                    document.getElementById('stageNumberDisplay').innerText = formatNum(r);
-                    playBeep();
-                }, 60);
+        /* ================= 身份切换与权限保护 ================= */
+        function toggleRoleSwitch() {
+            if (currentRole === 'host') {
+                // 主持人切换到个人端无阻碍
+                currentRole = 'player';
+                document.getElementById('hostViewPanel').classList.remove('active');
+                document.getElementById('playerViewPanel').classList.add('active');
+                document.getElementById('roleSwitchBtn').innerText = '📱 手机个人抽盒端';
             } else {
-                clearInterval(rollTimer);
-                isRolling = false;
-
-                const rIdx = pickNextWinnerIndex();
-                const chosen = availableNumbers.splice(rIdx, 1)[0];
-                drawnRecords.push({
-                    num: chosen,
-                    name: `现场领盒 #${drawnRecords.length + 1}`,
-                    time: Date.now()
-                });
-                currentWinner = chosen;
-                saveState(true);
-
-                const btn = document.getElementById('drawActionBtn');
-                if (btn) btn.style.background = "";
-                document.getElementById('drawActionBtnText').innerText = "🎁 开始抽签 (或按空格)";
-                document.getElementById('stageNumberDisplay').innerText = formatNum(chosen);
-                fireConfetti();
-                playChord();
-                renderAll();
+                // 个人端切到主持人端：需要输入管理口令 2027
+                const pwd = prompt("🔐 请输入主持人专属管理口令：");
+                if (pwd === "2027") {
+                    currentRole = 'host';
+                    document.getElementById('playerViewPanel').classList.remove('active');
+                    document.getElementById('hostViewPanel').classList.add('active');
+                    document.getElementById('roleSwitchBtn').innerText = '👑 主持人总控台';
+                    // 鉴权通过后直接展示 Step 3
+                    switchHostStep(3);
+                } else if (pwd !== null) {
+                    alert("❌ 口令错误，无法进入主持人总控台！");
+                }
             }
         }
 
-        /* Step 2: 每人一句录入 */
-        function initStep2Notes() {
-            const container = document.getElementById('personalNotesContainer');
-            if (!container) return;
-            container.innerHTML = '';
-
-            if (drawnRecords.length === 0) {
-                container.innerHTML = '<div style="color:var(--c-text-sub); font-size:13px; text-align:center; padding:20px;">暂无领盒同事，请先在 Step 1 抽号。</div>';
-                return;
-            }
-
-            drawnRecords.forEach(r => {
-                const row = document.createElement('div');
-                row.style.cssText = "background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.12); padding:10px 14px; border-radius:12px;";
-                const curVal = personalWishes[r.num] || "";
-                row.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <span style="font-weight:700; color:var(--c-gold); font-size:14px;">盲盒 ${formatNum(r.num)} ➜ ${r.name}</span>
-                        <span style="font-size:11px; color:var(--c-text-sub);">${curVal ? '✅ 已写' : '未写'}</span>
-                    </div>
-                    <textarea style="width:100%; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); border-radius:8px; color:#FFF; padding:8px; outline:none; font-size:13px; resize:vertical; min-height:46px;" placeholder="记录该同事的趣事、感言或新年祝福..." oninput="handlePersonalNoteChange(${r.num}, this.value)">${curVal}</textarea>
-                `;
-                container.appendChild(row);
+        function switchHostStep(step) {
+            currentHostStep = step;
+            [1, 2, 3].forEach(s => {
+                const tab = document.getElementById(`stepTab${s}`);
+                const content = document.getElementById(`hostStep${s}Content`);
+                if (tab) tab.classList.toggle('active', s === step);
+                if (content) content.style.display = (s === step) ? 'block' : 'none';
             });
         }
 
-        function handlePersonalNoteChange(num, val) {
-            personalWishes[num] = val;
-            saveState(true);
-        }
-
-        /* Step 3: 多图相册与回顾 */
-        let currentPoseIdx = 0;
-        function initStep3Review() {
-            const box = document.getElementById('reviewNotesList');
-            if (!box) return;
-            box.innerHTML = '';
-
-            const listWithWishes = drawnRecords.filter(r => (personalWishes[r.num] || "").trim().length > 0);
-            if (listWithWishes.length === 0) {
-                box.innerHTML = '<div style="color:var(--c-text-sub); font-size:13px;">暂无提交的留言祝福。</div>';
-            } else {
-                listWithWishes.forEach(r => {
-                    const item = document.createElement('div');
-                    item.style.cssText = "background:rgba(255,255,255,0.08); border-left:3px solid var(--c-gold); padding:8px 12px; border-radius:6px; margin-bottom:8px; font-size:13px;";
-                    item.innerHTML = `<b style="color:var(--c-gold);">${r.name} (${formatNum(r.num)}号):</b> ${personalWishes[r.num]}`;
-                    box.appendChild(item);
-                });
+        function applyNewPoolTotal() {
+            const val = parseInt(document.getElementById('poolTotalInput').value, 10);
+            if (val >= 2 && val <= 100) {
+                if (confirm(`确定要将盲盒总人数调整为 ${val} 人吗？这会重新洗牌号码池。`)) {
+                    poolTotal = val;
+                    drawnRecords = [];
+                    personalWishes = {};
+                    saveCloudState();
+                    renderAllViews();
+                }
             }
-            renderPhotoGallery();
         }
 
-        function generateNewPose() {
-            currentPoseIdx = (currentPoseIdx + 1) % POSES.length;
-            document.getElementById('finalPoseTitle').innerText = `📸 ${POSES[currentPoseIdx].title}`;
-            document.getElementById('finalPoseDesc').innerText = POSES[currentPoseIdx].desc;
-            playBeep();
+        /* ================= 彻底重置机制 ================= */
+        function onResetAllEvent() {
+            if (confirm("⚠️ 确定要彻底重置整场活动吗？\n这将清空所有抽取名单、每人一句留言以及相册中的全部照片！")) {
+                myTicket = null;
+                try { localStorage.removeItem(LOCAL_TICKET_KEY); } catch(e){}
+                drawnRecords = [];
+                personalWishes = {};
+                savedPhotosList = [];
+                saveCloudState();
+                switchHostStep(1);
+                renderAllViews();
+                alert("📢 活动已彻底重置为全新一局！");
+            }
         }
 
-        // 多图批量上传并压缩处理
-        function handleMultiplePhotosUpload(e) {
+        /* ================= Step 3: 多图相册与滑动浏览 ================= */
+        let currentLightboxIndex = 0;
+
+        function handlePhotosSelected(e) {
             const files = Array.from(e.target.files);
             if (!files || files.length === 0) return;
 
-            let loadedCount = 0;
-            const newCompressedPhotos = [];
+            let loaded = 0;
+            const compressed = [];
 
             files.forEach(file => {
                 const reader = new FileReader();
@@ -1584,19 +1202,15 @@
                             h = Math.round((h * maxW) / w);
                             w = maxW;
                         }
-                        canvas.width = w; 
-                        canvas.height = h;
+                        canvas.width = w; canvas.height = h;
                         canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        compressed.push(canvas.toDataURL('image/jpeg', 0.75));
 
-                        // 压缩为 0.75 质量的 JPEG，轻量清晰
-                        const base64 = canvas.toDataURL('image/jpeg', 0.75);
-                        newCompressedPhotos.push(base64);
-
-                        loadedCount++;
-                        if (loadedCount === files.length) {
-                            savedPhotosList = savedPhotosList.concat(newCompressedPhotos);
-                            saveState(true);
-                            renderPhotoGallery();
+                        loaded++;
+                        if (loaded === files.length) {
+                            savedPhotosList = savedPhotosList.concat(compressed);
+                            saveCloudState();
+                            renderPhotoCarousel();
                             fireConfetti();
                             e.target.value = '';
                         }
@@ -1607,477 +1221,228 @@
             });
         }
 
-        // 渲染横向滑动照片墙相册
-        function renderPhotoGallery() {
-            const container = document.getElementById('photoGalleryContainer');
-            const clearBtn = document.getElementById('removeAllPhotosBtn');
-            if (!container) return;
-            container.innerHTML = '';
+        function renderPhotoCarousel() {
+            const bar = document.getElementById('photoCarouselBar');
+            const clearBtn = document.getElementById('clearAllPhotosBtn');
+            if (!bar) return;
+            bar.innerHTML = '';
 
             if (savedPhotosList && savedPhotosList.length > 0) {
-                clearBtn.style.display = 'inline-block';
+                if (clearBtn) clearBtn.style.display = 'inline-block';
                 savedPhotosList.forEach((src, idx) => {
-                    const item = document.createElement('div');
-                    item.className = 'gallery-item';
-                    item.innerHTML = `
-                        <img src="${src}" alt="聚会精彩照" onclick="openLightbox(${idx})">
-                        <button class="gallery-del-btn" title="删除该张" onclick="deleteSinglePhoto(event, ${idx})">✖</button>
+                    const card = document.createElement('div');
+                    card.className = 'carousel-card';
+                    card.innerHTML = `
+                        <img src="${src}" alt="精彩瞬间" onclick="openLightbox(${idx})">
+                        <button class="del-btn" onclick="requestDeletePhoto(event, ${idx})">✖</button>
                     `;
-                    container.appendChild(item);
+                    bar.appendChild(card);
                 });
             } else {
-                clearBtn.style.display = 'none';
-                container.innerHTML = '<div style="font-size:12px; color:rgba(255,255,255,0.4); padding:10px 0; width:100%; text-align:center;">暂未上传照片，快去拍一张大合影吧！</div>';
+                if (clearBtn) clearBtn.style.display = 'none';
+                bar.innerHTML = '<div style="color:rgba(255,255,255,0.3); font-size:11px; padding:20px; width:100%;">暂无照片，点击上方按钮上传今晚精彩合影</div>';
             }
         }
 
-        /* 受到口令 2018 保护的照片删除操作 */
-        function deleteSinglePhoto(e, idx) {
+        function requestDeletePhoto(e, idx) {
             e.stopPropagation();
-            const pwd = prompt("🔐 请输入图片删除口令：");
-            if (pwd !== PHOTO_DELETE_PASSWORD) {
-                alert("口令错误，无法删除照片！");
-                return;
-            }
-            if (confirm("口令正确，确定要删除这张照片吗？")) {
+            const pwd = prompt("🔐 请输入照片删除口令：");
+            if (pwd === "2018") {
                 savedPhotosList.splice(idx, 1);
-                saveState(true);
-                renderPhotoGallery();
+                saveCloudState();
+                renderPhotoCarousel();
+            } else if (pwd !== null) {
+                alert("❌ 口令错误，无权删除照片！");
             }
         }
 
-        function removeAllPhotos() {
-            const pwd = prompt("🔐 请输入图片删除口令：");
-            if (pwd !== PHOTO_DELETE_PASSWORD) {
-                alert("口令错误，无法清空照片！");
-                return;
-            }
-            if (confirm("口令正确，确定要清空相册中的所有照片吗？")) {
-                savedPhotosList = [];
-                saveState(true);
-                renderPhotoGallery();
+        function requestClearAllPhotos() {
+            const pwd = prompt("🔐 请输入相册清空管理口令：");
+            if (pwd === "2018") {
+                if (confirm("确定要清空相册中所有照片吗？")) {
+                    savedPhotosList = [];
+                    saveCloudState();
+                    renderPhotoCarousel();
+                }
+            } else if (pwd !== null) {
+                alert("❌ 口令错误，无权清空相册！");
             }
         }
 
-        /* 全屏图片滑动查看与手势处理 */
-        function openLightbox(idx) {
+        function openLightbox(index) {
             if (!savedPhotosList || savedPhotosList.length === 0) return;
-            currentLightboxIndex = idx;
-            updateLightboxView();
-            document.getElementById('photoLightboxModal').style.display = 'flex';
+            currentLightboxIndex = index;
+            updateLightboxContent();
+            document.getElementById('lightboxModal').style.display = 'flex';
         }
 
-        function updateLightboxView() {
-            if (!savedPhotosList || savedPhotosList.length === 0) {
-                closeLightboxModal();
-                return;
-            }
-            if (currentLightboxIndex < 0) currentLightboxIndex = savedPhotosList.length - 1;
-            if (currentLightboxIndex >= savedPhotosList.length) currentLightboxIndex = 0;
-
+        function updateLightboxContent() {
             const img = document.getElementById('lightboxImg');
+            const counter = document.getElementById('lightboxCounter');
             img.src = savedPhotosList[currentLightboxIndex];
-            document.getElementById('lightboxCounter').innerText = `${currentLightboxIndex + 1} / ${savedPhotosList.length}`;
+            counter.innerText = `${currentLightboxIndex + 1} / ${savedPhotosList.length} (左右滑动切换)`;
         }
 
-        function prevLightboxPhoto(e) {
+        function navigateLightbox(delta, e) {
             if (e) e.stopPropagation();
-            currentLightboxIndex--;
-            updateLightboxView();
+            if (!savedPhotosList || savedPhotosList.length === 0) return;
+            currentLightboxIndex = (currentLightboxIndex + delta + savedPhotosList.length) % savedPhotosList.length;
+            updateLightboxContent();
         }
 
-        function nextLightboxPhoto(e) {
-            if (e) e.stopPropagation();
-            currentLightboxIndex++;
-            updateLightboxView();
+        function closeLightbox(e) {
+            if (e.target.id === 'lightboxModal') {
+                document.getElementById('lightboxModal').style.display = 'none';
+            }
         }
 
-        function closeLightboxModal() {
-            document.getElementById('photoLightboxModal').style.display = 'none';
+        function randomizePoseInspiration() {
+            const poses = [
+                "大家一起举起手中的专属盲盒或礼物，露出灿烂笑容！",
+                "所有人比出胜利 V 手势，围在最中间大合影！",
+                "大家做出指着镜头 / 点赞的超酷姿势！",
+                "所有人比出新年爱心心形，留下温馨一刻！"
+            ];
+            document.getElementById('poseInspirationText').innerText = poses[Math.floor(Math.random() * poses.length)];
         }
 
-        // 触控滑动手势监听
+        /* ================= 音乐播放控制 (直连 MP3 高容错) ================= */
+        let isBgmPlaying = false;
+
+        function toggleBGM() {
+            const btn = document.getElementById('bgmToggleBtn');
+            const audio = document.getElementById('bgmAudio');
+            if (!audio) return;
+
+            if (!isBgmPlaying) {
+                audio.volume = 0.35;
+                audio.play().then(() => {
+                    isBgmPlaying = true;
+                    if (btn) btn.innerText = '🎵 音乐: 开';
+                }).catch(err => {
+                    console.log("音频播放需用户手势触发:", err);
+                    isBgmPlaying = true;
+                    if (btn) btn.innerText = '🎵 音乐: 开';
+                });
+            } else {
+                audio.pause();
+                isBgmPlaying = false;
+                if (btn) btn.innerText = '🎵 音乐: 关';
+            }
+        }
+
+        /* ================= 隐秘管理与快捷键 ================= */
+        let hPressCount = 0;
+        let hPressTimer = null;
+        let titleLongPressTimer = null;
+
+        function initKeyboardShortcuts() {
+            window.addEventListener('keydown', (e) => {
+                // 空格键代抽
+                if (e.code === 'Space' && currentRole === 'host' && currentHostStep === 1) {
+                    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                        e.preventDefault();
+                        hostTriggerRoll();
+                    }
+                }
+                // H-H-H 三连击唤出隐秘控制台
+                if (e.key === 'h' || e.key === 'H') {
+                    hPressCount++;
+                    clearTimeout(hPressTimer);
+                    hPressTimer = setTimeout(() => { hPressCount = 0; }, 800);
+                    if (hPressCount >= 3) {
+                        hPressCount = 0;
+                        openSecretModal();
+                    }
+                }
+                // 大图弹窗键盘左右切图
+                if (document.getElementById('lightboxModal').style.display === 'flex') {
+                    if (e.key === 'ArrowLeft') navigateLightbox(-1);
+                    if (e.key === 'ArrowRight') navigateLightbox(1);
+                    if (e.key === 'Escape') document.getElementById('lightboxModal').style.display = 'none';
+                }
+            });
+        }
+
+        function handleTitleClick() {
+            // 长按或快速连击标题
+            hPressCount++;
+            clearTimeout(hPressTimer);
+            hPressTimer = setTimeout(() => { hPressCount = 0; }, 600);
+            if (hPressCount >= 4) {
+                hPressCount = 0;
+                openSecretModal();
+            }
+        }
+
+        function openSecretModal() {
+            document.getElementById('secretModalMask').style.display = 'flex';
+        }
+
+        function closeSecretModal() {
+            document.getElementById('secretModalMask').style.display = 'none';
+        }
+
+        function saveSecretQueue() {
+            const val = document.getElementById('secretQueueInput').value.trim();
+            if (val) {
+                secretQueue = val.split(/[,，\s]+/).map(s => parseInt(s, 10)).filter(n => !isNaN(n));
+                alert(`✅ 隐秘队列已预设: ${secretQueue.join(', ')}`);
+            } else {
+                secretQueue = [];
+                alert("已清除预设队列");
+            }
+            closeSecretModal();
+        }
+
+        /* ================= 二维码弹窗 ================= */
+        function openQrModal() {
+            const url = window.location.origin + window.location.pathname + '?role=player';
+            const canvas = document.getElementById('qrCodeCanvas');
+            if (window.QRCode && canvas) {
+                QRCode.toCanvas(canvas, url, { width: 180, margin: 1 }, function(err) {
+                    if (err) console.error(err);
+                });
+            }
+            document.getElementById('qrModalMask').style.display = 'flex';
+        }
+
+        function closeQrModal(e) {
+            if (e.target.id === 'qrModalMask') {
+                document.getElementById('qrModalMask').style.display = 'none';
+            }
+        }
+
+        /* ================= 滑动手势支持 ================= */
         let touchStartX = 0;
         let touchEndX = 0;
-        const lightboxModal = document.getElementById('photoLightboxModal');
-        if (lightboxModal) {
-            lightboxModal.addEventListener('click', (e) => {
-                if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'IMG') {
-                    closeLightboxModal();
-                }
-            });
-            lightboxModal.addEventListener('touchstart', (e) => {
+
+        function initSwipeGestures() {
+            const modal = document.getElementById('lightboxModal');
+            modal.addEventListener('touchstart', e => {
                 touchStartX = e.changedTouches[0].screenX;
             }, { passive: true });
-            lightboxModal.addEventListener('touchend', (e) => {
+
+            modal.addEventListener('touchend', e => {
                 touchEndX = e.changedTouches[0].screenX;
-                handleLightboxSwipe();
+                if (touchStartX - touchEndX > 50) {
+                    navigateLightbox(1); // 左滑下一张
+                } else if (touchEndX - touchStartX > 50) {
+                    navigateLightbox(-1); // 右滑上一张
+                }
             }, { passive: true });
         }
 
-        function handleLightboxSwipe() {
-            const diff = touchEndX - touchStartX;
-            if (Math.abs(diff) > 45) {
-                if (diff < 0) {
-                    nextLightboxPhoto();
-                } else {
-                    prevLightboxPhoto();
-                }
-            }
-        }
-
-        /* 角色身份切换控制与安全口令鉴权 (输入口令后直接跳转 Step 3，Step 1/2 允许自由点击查看) */
-        function switchRole(role, bypassAuth = false) {
-            let justAuthorized = false;
-            if (role === 'host' && !bypassAuth && !isHostAuthorized) {
-                const pwd = prompt("🔐 请输入主持人专属管理口令：");
-                if (pwd !== HOST_SECRET_PASSWORD) {
-                    alert("口令错误，无法进入主持人总控台！");
-                    return;
-                }
-                isHostAuthorized = true;
-                justAuthorized = true;
-            }
-
-            currentRole = role;
-            const hostBtn = document.getElementById('roleHostBtn');
-            const playerBtn = document.getElementById('rolePlayerBtn');
-            const hostView = document.getElementById('hostView');
-            const playerView = document.getElementById('playerView');
-            const hostNav = document.getElementById('hostStepperNav');
-
-            if (role === 'host') {
-                hostBtn.classList.add('active');
-                playerBtn.classList.remove('active');
-                hostView.classList.remove('hidden');
-                playerView.classList.add('hidden');
-                hostNav.classList.remove('hidden');
-
-                // 输入口令进入后直接跳转到 Step 3 拍照与回顾
-                if (justAuthorized) {
-                    goToStep(3);
-                } else {
-                    goToStep(currentStep || 1);
-                }
-            } else {
-                playerBtn.classList.add('active');
-                hostBtn.classList.remove('active');
-                playerView.classList.remove('hidden');
-                hostView.classList.add('hidden');
-                hostNav.classList.add('hidden');
-            }
-            renderAll();
-        }
-
-        function renderAll() {
-            const sTotal = document.getElementById('statTotalCount');
-            const sDrawn = document.getElementById('statDrawnCount');
-            const sRemain = document.getElementById('statRemainCount');
-            const sHist = document.getElementById('historyCount');
-
-            if (sTotal) sTotal.innerText = totalCount;
-            if (sDrawn) sDrawn.innerText = drawnRecords.length;
-            if (sRemain) sRemain.innerText = availableNumbers.length;
-            if (sHist) sHist.innerText = drawnRecords.length;
-
-            if (currentWinner !== null) {
-                const sDisplay = document.getElementById('stageNumberDisplay');
-                if (sDisplay) sDisplay.innerText = formatNum(currentWinner);
-            }
-
-            renderMatrix('poolMatrix');
-            renderMatrix('playerMatrixPreview');
-            renderHistoryFlow();
-
-            const finishArea = document.getElementById('step1FinishArea');
-            if (finishArea) {
-                finishArea.style.display = (availableNumbers.length === 0 && drawnRecords.length > 0) ? 'block' : 'none';
-            }
-        }
-
-        function renderMatrix(containerId) {
-            const el = document.getElementById(containerId);
-            if (!el) return;
-            el.innerHTML = '';
-            const drawnSet = new Set(drawnRecords.map(r => r.num));
-            const myNum = myTicket ? myTicket.num : null;
-
-            for (let i = 1; i <= totalCount; i++) {
-                const chip = document.createElement('div');
-                chip.className = 'matrix-chip';
-                chip.innerText = formatNum(i);
-                if (drawnSet.has(i)) chip.classList.add('drawn');
-                if (myNum === i) chip.classList.add('mine');
-                el.appendChild(chip);
-            }
-        }
-
-        function renderHistoryFlow() {
-            const box = document.getElementById('historyFlow');
-            if (!box) return;
-            if (drawnRecords.length === 0) {
-                box.innerHTML = '<span style="color: rgba(255,255,255,0.35); font-size: 13px;">等待第一位同事抽号...</span>';
-                return;
-            }
-            box.innerHTML = '';
-            [...drawnRecords].reverse().forEach(r => {
-                const item = document.createElement('div');
-                item.style.cssText = "background: rgba(255,255,255,0.08); border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; font-size: 13px;";
-                item.innerHTML = `
-                    <span><b style="color:var(--c-gold);">盲盒 ${formatNum(r.num)}</b> ➜ ${r.name}</span>
-                    <span style="color:var(--c-text-sub); font-size:11px;">${personalWishes[r.num] ? '💬 有留言' : '已领'}</span>
-                `;
-                box.appendChild(item);
-            });
-        }
-
-        function onGeneratePool() {
-            if (drawnRecords.length > 0) {
-                if (!confirm("已有抽取记录，重新生成将清空现有进度，确定吗？")) return;
-            }
-            const t = parseInt(document.getElementById('participantInput').value);
-            generateFreshPool(t, true);
-            renderAll();
-        }
-
-        function onResetAll() {
-            if (confirm("确定要彻底重置整场活动与所有内容（包括全部已抽号码、留言与相册照片）吗？")) {
-                localStorage.removeItem(MY_TICKET_KEY);
-                myTicket = null;
-                generateFreshPool(totalCount, false);
-                savedPhotosList = [];
-                personalWishes = {};
-                saveState(true);
-                goToStep(1);
-                renderAll();
-                location.reload();
-            }
-        }
-
-        function openShareModal() {
-            const currentUrl = new URL(window.location.href);
-            currentUrl.searchParams.set('role', 'player');
-            const targetUrl = currentUrl.toString();
-
-            document.getElementById('shareUrlText').innerText = targetUrl;
-            document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(targetUrl)}`;
-            document.getElementById('shareModal').style.display = 'flex';
-        }
-        function closeShareModal() {
-            document.getElementById('shareModal').style.display = 'none';
-        }
-
-        let keySequence = [];
-        let lastKeyTimestamp = 0;
-
-        function setupShortcuts() {
-            window.addEventListener('keydown', (e) => {
-                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
-                if (e.key === 'h' || e.key === 'H') {
-                    const now = Date.now();
-                    if (now - lastKeyTimestamp < 1000) {
-                        keySequence.push('H');
-                    } else {
-                        keySequence = ['H'];
-                    }
-                    lastKeyTimestamp = now;
-
-                    if (keySequence.length >= 3) {
-                        keySequence = [];
-                        openPresetModal();
-                        return;
-                    }
-                }
-
-                if (e.code === 'Space' && currentRole === 'host') {
-                    e.preventDefault();
-                    if (currentStep === 1) handleDrawToggle();
-                } else if (e.key === 'ArrowLeft') {
-                    if (document.getElementById('photoLightboxModal').style.display === 'flex') {
-                        prevLightboxPhoto();
-                    }
-                } else if (e.key === 'ArrowRight') {
-                    if (document.getElementById('photoLightboxModal').style.display === 'flex') {
-                        nextLightboxPhoto();
-                    }
-                } else if (e.code === 'Escape') {
-                    closeShareModal();
-                    closePresetModal();
-                    closeLightboxModal();
-                }
-            });
-
-            const titleEl = document.getElementById('appMainTitle');
-            let pressTimer = null;
-            if (titleEl) {
-                const startPress = () => {
-                    pressTimer = setTimeout(() => {
-                        openPresetModal();
-                    }, 1500);
-                };
-                const cancelPress = () => {
-                    if (pressTimer) clearTimeout(pressTimer);
-                };
-
-                titleEl.addEventListener('touchstart', startPress);
-                titleEl.addEventListener('touchend', cancelPress);
-                titleEl.addEventListener('mousedown', startPress);
-                titleEl.addEventListener('mouseup', cancelPress);
-            }
-        }
-
-        function formatNum(num) {
-            if (num === null || num === undefined) return '??';
-            return String(num).padStart(totalCount > 99 ? 3 : 2, '0');
-        }
-
-        function getSecureRandomIndex(maxExclusive) {
-            if (maxExclusive <= 1) return 0;
-            try {
-                if (window.crypto && window.crypto.getRandomValues) {
-                    const buf = new Uint32Array(1);
-                    window.crypto.getRandomValues(buf);
-                    return buf[0] % maxExclusive;
-                }
-            } catch (e) {}
-            return Math.floor(Math.random() * maxExclusive);
-        }
-
-        let audioCtx = null;
-        function getAudioContext() {
-            try {
-                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-                return audioCtx;
-            } catch (e) {
-                return null;
-            }
-        }
-        function toggleSound() {
-            soundEnabled = !soundEnabled;
-            const icon = document.getElementById('soundIcon');
-            if (icon) icon.innerText = soundEnabled ? '🔊 音效: 开' : '🔇 音效: 关';
-        }
-        function playBeep() {
-            if (!soundEnabled) return;
-            try {
-                const ctx = getAudioContext();
-                if (!ctx) return;
-                const osc = ctx.createOscillator();
-                const g = ctx.createGain();
-                osc.frequency.setValueAtTime(420, ctx.currentTime);
-                g.gain.setValueAtTime(0.05, ctx.currentTime);
-                g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
-                osc.connect(g); g.connect(ctx.destination);
-                osc.start(); osc.stop(ctx.currentTime + 0.04);
-            } catch (e) {}
-        }
-        function playChord() {
-            if (!soundEnabled) return;
-            try {
-                const ctx = getAudioContext();
-                if (!ctx) return;
-                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-                    const osc = ctx.createOscillator();
-                    const g = ctx.createGain();
-                    osc.frequency.setValueAtTime(f, ctx.currentTime + i * 0.08);
-                    g.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.08);
-                    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.08 + 0.4);
-                    osc.connect(g); g.connect(ctx.destination);
-                    osc.start(ctx.currentTime + i * 0.08);
-                    osc.stop(ctx.currentTime + i * 0.08 + 0.4);
-                });
-            } catch (e) {}
-        }
-
-        function initParticleCanvas() {
-            const canvas = document.getElementById('particleCanvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            let w = canvas.width = window.innerWidth, h = canvas.height = window.innerHeight;
-            window.addEventListener('resize', () => { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; });
-            const pts = Array.from({ length: 35 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2 + 1, s: Math.random() * 0.3 + 0.2 }));
-            function loop() {
-                ctx.clearRect(0, 0, w, h);
-                ctx.fillStyle = "#FFD000";
-                pts.forEach(p => {
-                    ctx.globalAlpha = 0.4;
-                    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-                    p.y += p.s; if (p.y > h) p.y = -5;
-                });
-                requestAnimationFrame(loop);
-            }
-            loop();
-        }
-
+        /* ================= 节日彩纸特效 ================= */
         function fireConfetti() {
-            const canvas = document.getElementById('confettiCanvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-            const list = Array.from({ length: 70 }, () => ({
-                x: canvas.width / 2, y: canvas.height * 0.45,
-                vx: (Math.random() - 0.5) * 18, vy: (Math.random() - 0.9) * 18,
-                size: Math.random() * 7 + 4, color: ['#FF6600', '#FFD000', '#FFF', '#00D2FF'][Math.floor(Math.random() * 4)],
-                rot: Math.random() * 360, rotS: (Math.random() - 0.5) * 10, life: 1
-            }));
-            function step() {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                let alive = false;
-                list.forEach(c => {
-                    c.x += c.vx; c.y += c.vy; c.vy += 0.5; c.rot += c.rotS; c.life -= 0.01;
-                    if (c.life > 0 && c.y < canvas.height) {
-                        alive = true;
-                        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate((c.rot * Math.PI) / 180);
-                        ctx.fillStyle = c.color; ctx.globalAlpha = c.life;
-                        ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size);
-                        ctx.restore();
-                    }
+            if (window.confetti) {
+                confetti({
+                    particleCount: 70,
+                    spread: 60,
+                    origin: { y: 0.6 }
                 });
-                if (alive) requestAnimationFrame(step);
-                else ctx.clearRect(0, 0, canvas.width, canvas.height);
             }
-            step();
         }
-
-        function initApp() {
-            initParticleCanvas();
-            setupShortcuts();
-            loadState();
-            loadMyTicket();
-            loadPresetConfig();
-            initSupabase();
-
-            const urlParams = new URLSearchParams(window.location.search);
-            if (urlParams.get('role') === 'player') {
-                switchRole('player', true);
-            } else {
-                isHostAuthorized = true;
-                switchRole('host', true);
-            }
-
-            if (SYNC_CHANNEL) {
-                SYNC_CHANNEL.onmessage = (event) => {
-                    const msg = event.data;
-                    if (msg && msg.type === 'STATE_UPDATED') {
-                        loadState();
-                        renderAll();
-                    }
-                };
-            }
-
-            window.addEventListener('storage', (e) => {
-                if (e.key === STORAGE_KEY) {
-                    loadState();
-                    renderAll();
-                }
-            });
-
-            renderAll();
-        }
-
-        window.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
 </html>
